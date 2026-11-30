@@ -206,6 +206,27 @@ describe("SvgChartExport", () => {
     });
 
     describe("a failing export", () => {
+        // Cutting a name by code units can leave half of a surrogate pair. The file holds
+        // U+FFFD in its place, so the check has to read what the file will hold.
+        test("saves a chart whose text holds half of a surrogate pair", async () => {
+            const parse = jest.spyOn(DOMParser.prototype, "parseFromString");
+            const node = mount("", CHART);
+            node.querySelector("#label").textContent = "\ud842. Tanaka";
+
+            new SvgChartExport().svgToImage({ node: () => node }, "chart.svg");
+            await until(() => gaps.downloads.length > 0);
+
+            expect(parse).toHaveBeenCalledWith(
+                expect.stringContaining("\ufffd. Tanaka"),
+                "image/svg+xml",
+            );
+            expect(await readBlobText(gaps.blobs.get(gaps.downloads[0].href))).toContain(
+                "\ufffd. Tanaka",
+            );
+
+            parse.mockRestore();
+        });
+
         // XML 1.0 forbids most control characters. The serialiser writes them as they
         // are, so the file would not open.
         test("saves nothing and says so when the chart does not serialise to well-formed XML", async () => {

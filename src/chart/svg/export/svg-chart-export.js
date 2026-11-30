@@ -254,7 +254,9 @@ export default class SvgChartExport extends ChartExport {
      * is only the target of the download link and is never loaded as an image,
      * which a page with a Content-Security-Policy such as `img-src 'self' data:`
      * would refuse. The serialised text is parsed as XML instead, because the
-     * serialiser writes characters that XML forbids as they are.
+     * serialiser writes characters that XML forbids as they are. Half of a
+     * surrogate pair is replaced by U+FFFD first, which the Blob would do anyway,
+     * so that the parser reads what the file holds.
      *
      * @param {Node} svg The cloned, style-inlined SVG element
      *
@@ -265,7 +267,9 @@ export default class SvgChartExport extends ChartExport {
      * @private
      */
     convertToObjectUrl(svg) {
-        const data = new XMLSerializer().serializeToString(svg);
+        const data = new XMLSerializer()
+            .serializeToString(svg)
+            .replace(/\p{Surrogate}/gu, "\ufffd");
         const parsed = new DOMParser().parseFromString(data, "image/svg+xml");
 
         if (parsed.getElementsByTagName("parsererror").length > 0) {

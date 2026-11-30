@@ -207,21 +207,27 @@ describe("SvgChartExport", () => {
 
     describe("a failing export", () => {
         // Cutting a name by code units can leave half of a surrogate pair. The file holds
-        // U+FFFD in its place, so the check has to read what the file will hold.
-        test("saves a chart whose text holds half of a surrogate pair", async () => {
+        // U+FFFD in its place, so the check has to read what the file will hold. The rows
+        // span which half is left, how often, and a whole pair that must stay.
+        test.each([
+            ["one high half", "\ud842. Tanaka", "\ufffd. Tanaka"],
+            ["two high halves", "\ud842. \ud842. T", "\ufffd. \ufffd. T"],
+            ["a low half", "\udfb7. T", "\ufffd. T"],
+            ["a whole pair", "\u{20bb7}\u7530", "\u{20bb7}\u7530"],
+        ])("saves a chart whose text holds %s", async (_name, label, saved) => {
             const parse = jest.spyOn(DOMParser.prototype, "parseFromString");
             const node = mount("", CHART);
-            node.querySelector("#label").textContent = "\ud842. Tanaka";
+            node.querySelector("#label").textContent = label;
 
             new SvgChartExport().svgToImage({ node: () => node }, "chart.svg");
             await until(() => gaps.downloads.length > 0);
 
             expect(parse).toHaveBeenCalledWith(
-                expect.stringContaining("\ufffd. Tanaka"),
+                expect.stringContaining(`>${saved}<`),
                 "image/svg+xml",
             );
             expect(await readBlobText(gaps.blobs.get(gaps.downloads[0].href))).toContain(
-                "\ufffd. Tanaka",
+                `>${saved}<`,
             );
 
             parse.mockRestore();

@@ -15,6 +15,7 @@ beforeEach(() => {
 
 afterEach(() => {
     gaps.restore();
+    jest.restoreAllMocks();
     removeBoundingBox?.();
     removeBoundingBox = undefined;
     document.body.innerHTML = "";
@@ -110,6 +111,7 @@ describe("PngChartExport", () => {
             expect(await readBlobText(gaps.blobs.get(gaps.loadedImages[0]))).toContain('id="box"');
             expect(gaps.blobs.get(gaps.loadedImages[0]).type).toBe("image/svg+xml;charset=utf-8");
             expect(gaps.revoked).toEqual(gaps.loadedImages);
+            expect(gaps.revokedAtSettle).toEqual([0]);
         });
 
         // A page may send a Content-Security-Policy such as `img-src 'self' data:`, which
@@ -128,10 +130,12 @@ describe("PngChartExport", () => {
             expect(dataUrl).toMatch(/^data:image\/svg\+xml;charset=utf-8;base64,/);
             expect(decodeDataUrl(dataUrl)).toContain('data-name="Łukasz 張 ★"');
             expect(gaps.drawings).toHaveLength(1);
+            expect(gaps.drawings[0].images.map((image) => image.source)).toEqual([dataUrl]);
+            expect(gaps.revokedAtSettle).toEqual([0, 0]);
             expect(gaps.revoked).toEqual([objectUrl]);
         });
 
-        // The opposite policy: images from object URLs load, data URLs are refused.
+        // Under the opposite policy images from object URLs load and data URLs are refused.
         test("loads the svg from the object url when data urls are refused", async () => {
             gaps.restore();
             gaps = installBrowserGaps({ imageFails: (source) => source.startsWith("data:") });
@@ -145,18 +149,15 @@ describe("PngChartExport", () => {
         test("rejects when the svg cannot be read for the data url", async () => {
             gaps.restore();
             gaps = installBrowserGaps({ imageFails: true });
-            const read = jest
-                .spyOn(FileReader.prototype, "readAsDataURL")
-                .mockImplementation(function () {
-                    this.onerror?.(new ProgressEvent("error"));
-                });
+            jest.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function () {
+                this.onerror?.(new ProgressEvent("error"));
+            });
 
             await expect(
                 new PngChartExport().convertToDataUrl(mountChart(), 300, 200),
-            ).rejects.toThrow("Failed to read the SVG for PNG export");
+            ).rejects.toThrow("Failed to read a file for the export");
 
             expect(gaps.revoked).toEqual(gaps.loadedImages);
-            read.mockRestore();
         });
 
         test("rejects and releases the object url when the svg cannot be loaded", async () => {
@@ -168,6 +169,7 @@ describe("PngChartExport", () => {
             ).rejects.toThrow("Failed to load SVG as image for PNG export");
 
             expect(gaps.loadedImages).toHaveLength(2);
+            expect(gaps.loadedImages[1]).toMatch(/^data:image\/svg\+xml/);
             expect(gaps.revoked).toEqual([gaps.loadedImages[0]]);
             expect(gaps.drawings).toHaveLength(0);
         });
@@ -252,8 +254,6 @@ describe("PngChartExport", () => {
 
             expect(log).toHaveBeenCalledWith("Failed to save chart as PNG image");
             expect(gaps.downloads).toHaveLength(0);
-
-            log.mockRestore();
         });
     });
 });

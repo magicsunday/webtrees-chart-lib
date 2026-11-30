@@ -2,22 +2,23 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import ChartExport from "src/chart/svg/chart-export";
 
 describe("ChartExport", () => {
+    // Runs after a test that timed out as well, which a `finally` in the test does not.
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
     test("triggerDownload sends a click to a real anchor that points at the file", () => {
         // jsdom cannot navigate, so the click is intercepted on the anchor itself.
         const clicked = [];
-        const dispatchSpy = jest
-            .spyOn(HTMLAnchorElement.prototype, "dispatchEvent")
-            .mockImplementation(function (event) {
+        jest.spyOn(HTMLAnchorElement.prototype, "dispatchEvent").mockImplementation(
+            function (event) {
                 clicked.push({ anchor: this, event });
 
                 return true;
-            });
+            },
+        );
 
-        try {
-            new ChartExport().triggerDownload("data:image/png", "chart.png");
-        } finally {
-            dispatchSpy.mockRestore();
-        }
+        new ChartExport().triggerDownload("data:image/png", "chart.png");
 
         expect(clicked).toHaveLength(1);
         expect(clicked[0].event.type).toBe("click");
@@ -95,6 +96,55 @@ describe("ChartExport", () => {
             expect(svg.querySelector("image").hasAttribute("href")).toBe(false);
         });
 
+        // A browser reports a failed read through `error` and then through `loadend`.
+        test("removes the href of an image whose file cannot be read", async () => {
+            globalThis.fetch = jest.fn(() => Promise.resolve(okResponse()));
+            jest.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function () {
+                this.onerror?.(new ProgressEvent("error"));
+                this.onloadend?.(new ProgressEvent("loadend"));
+            });
+            const svg = buildSvg([{ href: "https://example.test/a.png" }]);
+
+            await new ChartExport().inlineImages(svg);
+
+            expect(svg.querySelector("image").hasAttribute("href")).toBe(false);
+        });
+
+        // An image may name its file in the legacy XLink attribute, alone or beside `href`.
+        test.each([
+            [
+                "cannot be fetched",
+                () => {
+                    globalThis.fetch = jest.fn(() => Promise.reject(new Error("network")));
+                },
+            ],
+            [
+                "cannot be read",
+                () => {
+                    globalThis.fetch = jest.fn(() => Promise.resolve(okResponse()));
+                    jest.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(
+                        function () {
+                            this.onerror?.(new ProgressEvent("error"));
+                        },
+                    );
+                },
+            ],
+        ])("leaves no reference on an image whose file %s", async (_name, arrange) => {
+            arrange();
+            const svg = buildSvg([{}, { href: "https://example.test/b.png" }]);
+
+            for (const image of svg.querySelectorAll("image")) {
+                image.setAttributeNS(XLINK_NS, "xlink:href", "https://example.test/legacy.png");
+            }
+
+            await new ChartExport().inlineImages(svg);
+
+            for (const image of svg.querySelectorAll("image")) {
+                expect(image.hasAttribute("href")).toBe(false);
+                expect(image.hasAttributeNS(XLINK_NS, "href")).toBe(false);
+            }
+        });
+
         test("keeps the other images when one of them fails", async () => {
             globalThis.fetch = jest.fn((url) =>
                 url.endsWith("bad.png")
@@ -151,6 +201,7 @@ describe("ChartExport", () => {
             expect(svg.querySelector("image").getAttribute("href")).toMatch(
                 /^data:image\/png;base64,/,
             );
+            expect(svg.querySelector("image").hasAttributeNS(XLINK_NS, "href")).toBe(false);
         });
     });
 });

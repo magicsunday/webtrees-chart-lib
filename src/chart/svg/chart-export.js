@@ -5,6 +5,8 @@
  * LICENSE file distributed with this source code.
  */
 
+const XLINK_NAMESPACE = "http://www.w3.org/1999/xlink";
+
 /**
  * Abstract base class for chart export. Provides shared helpers for inlining
  * external images as base64 data URIs and for triggering a file download via a
@@ -16,10 +18,11 @@
  */
 export default class ChartExport {
     /**
-     * Fetches each external <image href> in the SVG node and replaces it with a
-     * base64 data URI. Images that fail to load have their href removed so the
-     * exported file does not contain broken references. Resolves to the same
-     * svgNode once all fetches have settled.
+     * Fetches the external file of each <image> in the SVG node, named by `href` or
+     * the legacy `xlink:href`, and sets it as a base64 data URI in `href`. An image
+     * whose file cannot be fetched or read loses both references, so the exported
+     * file does not contain broken ones. Resolves to the same svgNode once every
+     * image has settled.
      *
      * @param {Element} svgNode The SVG element (or a clone) whose images to inline
      *
@@ -29,9 +32,7 @@ export default class ChartExport {
         const images = svgNode.querySelectorAll("image");
 
         const promises = Array.from(images).map((img) => {
-            const href =
-                img.getAttribute("href") ||
-                img.getAttributeNS("http://www.w3.org/1999/xlink", "href");
+            const href = img.getAttribute("href") || img.getAttributeNS(XLINK_NAMESPACE, "href");
 
             if (!href || href.startsWith("data:")) {
                 return Promise.resolve();
@@ -45,24 +46,38 @@ export default class ChartExport {
 
                     return response.blob();
                 })
-                .then(
-                    (blob) =>
-                        new Promise((resolve) => {
-                            const reader = new FileReader();
-                            reader.onloadend = () => {
-                                img.setAttribute("href", String(reader.result));
-                                resolve(undefined);
-                            };
-                            reader.readAsDataURL(blob);
-                        }),
-                )
+                .then((blob) => this.readAsDataUrl(blob))
+                .then((source) => {
+                    img.removeAttributeNS(XLINK_NAMESPACE, "href");
+                    img.setAttribute("href", source);
+                })
                 .catch(() => {
-                    // Remove href so exported file shows no broken image
+                    // Without a `href` a viewer falls back to the legacy attribute, so both go.
+                    img.removeAttributeNS(XLINK_NAMESPACE, "href");
                     img.removeAttribute("href");
                 });
         });
 
         return Promise.all(promises).then(() => svgNode);
+    }
+
+    /**
+     * Reads a blob as a data URL.
+     *
+     * @param {Blob} blob The blob to read
+     *
+     * @return {Promise<string>} Resolves to the data URL
+     *
+     * @protected
+     */
+    readAsDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(new Error("Failed to read a file for the export"));
+            reader.readAsDataURL(blob);
+        });
     }
 
     /**

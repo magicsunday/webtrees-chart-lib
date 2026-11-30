@@ -159,25 +159,6 @@ export default class PngChartExport extends ChartExport {
     }
 
     /**
-     * Reads a blob as a data URL.
-     *
-     * @param {Blob} blob The blob to read
-     *
-     * @return {Promise<string>} Resolves to the data URL
-     *
-     * @private
-     */
-    readAsDataUrl(blob) {
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-
-            reader.onload = () => resolve(String(reader.result));
-            reader.onerror = () => reject(new Error("Failed to read the SVG for PNG export"));
-            reader.readAsDataURL(blob);
-        });
-    }
-
-    /**
      * Returns a deep-clone of the SVG DOM node as a resolved Promise, so it can
      * be chained in the export promise pipeline.
      *

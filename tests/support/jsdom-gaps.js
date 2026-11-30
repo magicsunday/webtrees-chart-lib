@@ -44,6 +44,7 @@ export const readBlobText = (blob) =>
  *     blobs: Map<string, Blob>,
  *     revoked: string[],
  *     loadedImages: string[],
+ *     revokedAtSettle: number[],
  *     drawings: Array<{width: number, height: number, fillStyle: string, filled: number[][], images: unknown[]}>,
  *     downloads: Array<{download: string|null, href: string|null, target: string|null}>,
  *     stubFetch: (responses: Record<string, Blob|null>) => void,
@@ -54,6 +55,7 @@ export const installBrowserGaps = ({ imageFails = false } = {}) => {
     const blobs = new Map();
     const revoked = [];
     const loadedImages = [];
+    const revokedAtSettle = [];
     const drawings = [];
     const downloads = [];
     let counter = 0;
@@ -80,7 +82,16 @@ export const installBrowserGaps = ({ imageFails = false } = {}) => {
             loadedImages.push(value);
             const fails = typeof imageFails === "function" ? imageFails(value) : imageFails;
 
-            setTimeout(() => (fails ? this.onerror?.() : this.onload?.()), 0);
+            this.source = value;
+            setTimeout(() => {
+                revokedAtSettle.push(revoked.length);
+
+                if (fails) {
+                    this.onerror?.();
+                } else {
+                    this.onload?.();
+                }
+            }, 0);
         }
     };
 
@@ -125,6 +136,7 @@ export const installBrowserGaps = ({ imageFails = false } = {}) => {
         blobs,
         revoked,
         loadedImages,
+        revokedAtSettle,
         drawings,
         downloads,
         // Answers a fetch of a URL listed in `responses` with the blob, and one whose

@@ -14,6 +14,7 @@ beforeEach(() => {
 
 afterEach(() => {
     gaps.restore();
+    jest.restoreAllMocks();
     document.body.innerHTML = "";
 });
 
@@ -203,9 +204,7 @@ describe("SvgChartExport", () => {
             expect(document.querySelectorAll("iframe")).toHaveLength(0);
             expect(gaps.revoked).toEqual([]);
         });
-    });
 
-    describe("a failing export", () => {
         // Cutting a name by code units can leave half of a surrogate pair. The file holds
         // U+FFFD in its place, so the check has to read what the file will hold. The rows
         // span which half is left, how often, and a whole pair that must stay.
@@ -229,10 +228,10 @@ describe("SvgChartExport", () => {
             expect(await readBlobText(gaps.blobs.get(gaps.downloads[0].href))).toContain(
                 `>${saved}<`,
             );
-
-            parse.mockRestore();
         });
+    });
 
+    describe("a failing export", () => {
         // XML 1.0 forbids most control characters. The serialiser writes them as they
         // are, so the file would not open.
         test("saves nothing and says so when the chart does not serialise to well-formed XML", async () => {
@@ -249,11 +248,28 @@ describe("SvgChartExport", () => {
             expect(gaps.downloads).toHaveLength(0);
             expect(gaps.blobs.size).toBe(0);
             expect(document.querySelectorAll("iframe")).toHaveLength(0);
-
-            consoleError.mockRestore();
         });
 
-        test("says so, saves nothing and removes the sandbox", async () => {
+        // Some parsers report the error below the root element of the parsed document.
+        test("saves nothing when the parser reports the error below the root element", async () => {
+            const reported = new DOMParser().parseFromString(
+                `<svg xmlns="${SVG_NS}"><parsererror xmlns="http://www.w3.org/1999/xhtml"/></svg>`,
+                "image/svg+xml",
+            );
+            jest.spyOn(DOMParser.prototype, "parseFromString").mockReturnValue(reported);
+            const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+            const node = mount("", CHART);
+
+            new SvgChartExport().svgToImage({ node: () => node }, "chart.svg");
+            await until(() => consoleError.mock.calls.length > 0);
+
+            expect(consoleError).toHaveBeenCalledWith(
+                "Failed to save chart as SVG image: The serialised SVG is not well-formed XML",
+            );
+            expect(gaps.downloads).toHaveLength(0);
+        });
+
+        test("says so, saves nothing and removes the sandbox when no object URL can be created", async () => {
             URL.createObjectURL = () => {
                 throw new Error("No object URL");
             };
@@ -268,8 +284,6 @@ describe("SvgChartExport", () => {
             );
             expect(gaps.downloads).toHaveLength(0);
             expect(document.querySelectorAll("iframe")).toHaveLength(0);
-
-            consoleError.mockRestore();
         });
     });
 });

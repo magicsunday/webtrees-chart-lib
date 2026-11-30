@@ -2,22 +2,23 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import ChartExport from "src/chart/svg/chart-export";
 
 describe("ChartExport", () => {
+    // Runs after a test that timed out as well, which a `finally` in the test does not.
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
     test("triggerDownload sends a click to a real anchor that points at the file", () => {
         // jsdom cannot navigate, so the click is intercepted on the anchor itself.
         const clicked = [];
-        const dispatchSpy = jest
-            .spyOn(HTMLAnchorElement.prototype, "dispatchEvent")
-            .mockImplementation(function (event) {
+        jest.spyOn(HTMLAnchorElement.prototype, "dispatchEvent").mockImplementation(
+            function (event) {
                 clicked.push({ anchor: this, event });
 
                 return true;
-            });
+            },
+        );
 
-        try {
-            new ChartExport().triggerDownload("data:image/png", "chart.png");
-        } finally {
-            dispatchSpy.mockRestore();
-        }
+        new ChartExport().triggerDownload("data:image/png", "chart.png");
 
         expect(clicked).toHaveLength(1);
         expect(clicked[0].event.type).toBe("click");
@@ -98,19 +99,13 @@ describe("ChartExport", () => {
         // A browser reports a failed read through `error` and then through `loadend`.
         test("removes the href of an image whose file cannot be read", async () => {
             globalThis.fetch = jest.fn(() => Promise.resolve(okResponse()));
-            const read = jest
-                .spyOn(FileReader.prototype, "readAsDataURL")
-                .mockImplementation(function () {
-                    this.onerror?.(new ProgressEvent("error"));
-                    this.onloadend?.(new ProgressEvent("loadend"));
-                });
+            jest.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function () {
+                this.onerror?.(new ProgressEvent("error"));
+                this.onloadend?.(new ProgressEvent("loadend"));
+            });
             const svg = buildSvg([{ href: "https://example.test/a.png" }]);
 
-            try {
-                await new ChartExport().inlineImages(svg);
-            } finally {
-                read.mockRestore();
-            }
+            await new ChartExport().inlineImages(svg);
 
             expect(svg.querySelector("image").hasAttribute("href")).toBe(false);
         });

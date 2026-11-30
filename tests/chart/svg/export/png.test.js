@@ -131,6 +131,17 @@ describe("PngChartExport", () => {
             expect(gaps.revoked).toEqual([objectUrl]);
         });
 
+        // The opposite policy: images from object URLs load, data URLs are refused.
+        test("loads the svg from the object url when data urls are refused", async () => {
+            gaps.restore();
+            gaps = installBrowserGaps({ imageFails: (source) => source.startsWith("data:") });
+
+            const result = await new PngChartExport().convertToDataUrl(mountChart(), 300, 200);
+
+            expect(result).toBe("data:image/octet-stream;base64,300x200");
+            expect(gaps.loadedImages).toEqual(gaps.revoked);
+        });
+
         test("rejects when the svg cannot be read for the data url", async () => {
             gaps.restore();
             gaps = installBrowserGaps({ imageFails: true });

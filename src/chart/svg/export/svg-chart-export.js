@@ -250,35 +250,36 @@ export default class SvgChartExport extends ChartExport {
     }
 
     /**
-     * Serializes the SVG to an SVG Blob and creates an object URL for it.
-     * Resolves to the object URL once the browser has confirmed the Blob is
-     * readable by loading it into a temporary Image element.
+     * Serializes the SVG to an SVG Blob and creates an object URL for it. The URL
+     * is only the target of the download link and is never loaded as an image,
+     * which a page with a Content-Security-Policy such as `img-src 'self' data:`
+     * would refuse. The serialised text is parsed as XML instead, because the
+     * serialiser writes characters that XML forbids as they are. Half of a
+     * surrogate pair is replaced by U+FFFD first, which the Blob would do anyway,
+     * so that the parser reads what the file holds.
      *
      * @param {Node} svg The cloned, style-inlined SVG element
      *
-     * @return {Promise<string>} Resolves to a blob object URL
+     * @return {string} A blob object URL
+     *
+     * @throws {Error} When the serialised SVG is not well-formed XML
      *
      * @private
      */
     convertToObjectUrl(svg) {
-        return new Promise((resolve, reject) => {
-            const data = new XMLSerializer().serializeToString(svg);
-            const svgBlob = new Blob([data], { type: "image/svg+xml;charset=utf-8" });
-            const url = URL.createObjectURL(svgBlob);
-            const htmlImageElement = new Image();
+        const data = new XMLSerializer()
+            .serializeToString(svg)
+            .replace(/\p{Surrogate}/gu, "\ufffd");
+        const parsed = new DOMParser().parseFromString(data, "image/svg+xml");
 
-            htmlImageElement.onload = () => {
-                // Caller still needs the URL for triggerDownload — do not revoke here.
-                resolve(url);
-            };
+        if (parsed.getElementsByTagName("parsererror").length > 0) {
+            throw new Error("The serialised SVG is not well-formed XML");
+        }
 
-            htmlImageElement.onerror = () => {
-                URL.revokeObjectURL(url);
-                reject(new Error("Failed to load serialised SVG blob"));
-            };
+        const svgBlob = new Blob([data], { type: "image/svg+xml;charset=utf-8" });
 
-            htmlImageElement.src = url;
-        });
+        // triggerDownload() still needs the URL, so it is not revoked here.
+        return URL.createObjectURL(svgBlob);
     }
 
     /**

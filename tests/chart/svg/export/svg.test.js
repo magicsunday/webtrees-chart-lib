@@ -189,6 +189,14 @@ describe("SvgChartExport", () => {
             expect(root.querySelector("#missing").hasAttribute("href")).toBe(false);
         });
 
+        // A page may send a Content-Security-Policy such as `img-src 'self' data:`, and the
+        // download of a file needs no image at all.
+        test("is handed out without being loaded as an image", async () => {
+            await exportChart("", CHART);
+
+            expect(gaps.loadedImages).toEqual([]);
+        });
+
         test("removes the sandbox and keeps the object url for the download", async () => {
             await exportChart("", CHART);
 
@@ -198,9 +206,57 @@ describe("SvgChartExport", () => {
     });
 
     describe("a failing export", () => {
-        test("says so, saves nothing, removes the sandbox and releases the object url", async () => {
-            gaps.restore();
-            gaps = installBrowserGaps({ imageFails: true });
+        // Cutting a name by code units can leave half of a surrogate pair. The file holds
+        // U+FFFD in its place, so the check has to read what the file will hold. The rows
+        // span which half is left, how often, and a whole pair that must stay.
+        test.each([
+            ["one high half", "\ud842. Tanaka", "\ufffd. Tanaka"],
+            ["two high halves", "\ud842. \ud842. T", "\ufffd. \ufffd. T"],
+            ["a low half", "\udfb7. T", "\ufffd. T"],
+            ["a whole pair", "\u{20bb7}\u7530", "\u{20bb7}\u7530"],
+        ])("saves a chart whose text holds %s", async (_name, label, saved) => {
+            const parse = jest.spyOn(DOMParser.prototype, "parseFromString");
+            const node = mount("", CHART);
+            node.querySelector("#label").textContent = label;
+
+            new SvgChartExport().svgToImage({ node: () => node }, "chart.svg");
+            await until(() => gaps.downloads.length > 0);
+
+            expect(parse).toHaveBeenCalledWith(
+                expect.stringContaining(`>${saved}<`),
+                "image/svg+xml",
+            );
+            expect(await readBlobText(gaps.blobs.get(gaps.downloads[0].href))).toContain(
+                `>${saved}<`,
+            );
+
+            parse.mockRestore();
+        });
+
+        // XML 1.0 forbids most control characters. The serialiser writes them as they
+        // are, so the file would not open.
+        test("saves nothing and says so when the chart does not serialise to well-formed XML", async () => {
+            const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+            const node = mount("", CHART);
+            node.querySelector("#label").textContent = "Jo\u000bhn";
+
+            new SvgChartExport().svgToImage({ node: () => node }, "chart.svg");
+            await until(() => consoleError.mock.calls.length > 0);
+
+            expect(consoleError).toHaveBeenCalledWith(
+                "Failed to save chart as SVG image: The serialised SVG is not well-formed XML",
+            );
+            expect(gaps.downloads).toHaveLength(0);
+            expect(gaps.blobs.size).toBe(0);
+            expect(document.querySelectorAll("iframe")).toHaveLength(0);
+
+            consoleError.mockRestore();
+        });
+
+        test("says so, saves nothing and removes the sandbox", async () => {
+            URL.createObjectURL = () => {
+                throw new Error("No object URL");
+            };
             const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
             const node = mount("", CHART);
 
@@ -208,11 +264,10 @@ describe("SvgChartExport", () => {
             await until(() => consoleError.mock.calls.length > 0);
 
             expect(consoleError).toHaveBeenCalledWith(
-                "Failed to save chart as SVG image: Failed to load serialised SVG blob",
+                "Failed to save chart as SVG image: No object URL",
             );
             expect(gaps.downloads).toHaveLength(0);
             expect(document.querySelectorAll("iframe")).toHaveLength(0);
-            expect(gaps.revoked).toEqual(gaps.loadedImages);
 
             consoleError.mockRestore();
         });

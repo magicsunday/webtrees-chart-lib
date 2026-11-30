@@ -206,6 +206,26 @@ describe("SvgChartExport", () => {
     });
 
     describe("a failing export", () => {
+        // XML 1.0 forbids most control characters. The serialiser writes them as they
+        // are, so the file would not open.
+        test("saves nothing and says so when the chart does not serialise to well-formed XML", async () => {
+            const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+            const node = mount("", CHART);
+            node.querySelector("#label").textContent = "Jo\u000bhn";
+
+            new SvgChartExport().svgToImage({ node: () => node }, "chart.svg");
+            await until(() => consoleError.mock.calls.length > 0);
+
+            expect(consoleError).toHaveBeenCalledWith(
+                "Failed to save chart as SVG image: The serialised SVG is not well-formed XML",
+            );
+            expect(gaps.downloads).toHaveLength(0);
+            expect(gaps.blobs.size).toBe(0);
+            expect(document.querySelectorAll("iframe")).toHaveLength(0);
+
+            consoleError.mockRestore();
+        });
+
         test("says so, saves nothing and removes the sandbox", async () => {
             URL.createObjectURL = () => {
                 throw new Error("No object URL");

@@ -251,18 +251,27 @@ export default class SvgChartExport extends ChartExport {
 
     /**
      * Serializes the SVG to an SVG Blob and creates an object URL for it. The URL
-     * only names the file of the download. It is never loaded as an image, which
-     * a page with a Content-Security-Policy such as `img-src 'self' data:` would
-     * refuse.
+     * is only the target of the download link and is never loaded as an image,
+     * which a page with a Content-Security-Policy such as `img-src 'self' data:`
+     * would refuse. The serialised text is parsed as XML instead, because the
+     * serialiser writes characters that XML forbids as they are.
      *
      * @param {Node} svg The cloned, style-inlined SVG element
      *
      * @return {string} A blob object URL
      *
+     * @throws {Error} When the serialised SVG is not well-formed XML
+     *
      * @private
      */
     convertToObjectUrl(svg) {
         const data = new XMLSerializer().serializeToString(svg);
+        const parsed = new DOMParser().parseFromString(data, "image/svg+xml");
+
+        if (parsed.getElementsByTagName("parsererror").length > 0) {
+            throw new Error("The serialised SVG is not well-formed XML");
+        }
+
         const svgBlob = new Blob([data], { type: "image/svg+xml;charset=utf-8" });
 
         // triggerDownload() still needs the URL, so it is not revoked here.

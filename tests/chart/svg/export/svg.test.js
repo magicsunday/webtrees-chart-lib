@@ -189,6 +189,14 @@ describe("SvgChartExport", () => {
             expect(root.querySelector("#missing").hasAttribute("href")).toBe(false);
         });
 
+        // A page may send a Content-Security-Policy such as `img-src 'self' data:`, and the
+        // download of a file needs no image at all.
+        test("is handed out without being loaded as an image", async () => {
+            await exportChart("", CHART);
+
+            expect(gaps.loadedImages).toEqual([]);
+        });
+
         test("removes the sandbox and keeps the object url for the download", async () => {
             await exportChart("", CHART);
 
@@ -198,9 +206,10 @@ describe("SvgChartExport", () => {
     });
 
     describe("a failing export", () => {
-        test("says so, saves nothing, removes the sandbox and releases the object url", async () => {
-            gaps.restore();
-            gaps = installBrowserGaps({ imageFails: true });
+        test("says so, saves nothing and removes the sandbox", async () => {
+            URL.createObjectURL = () => {
+                throw new Error("No object URL");
+            };
             const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
             const node = mount("", CHART);
 
@@ -208,11 +217,10 @@ describe("SvgChartExport", () => {
             await until(() => consoleError.mock.calls.length > 0);
 
             expect(consoleError).toHaveBeenCalledWith(
-                "Failed to save chart as SVG image: Failed to load serialised SVG blob",
+                "Failed to save chart as SVG image: No object URL",
             );
             expect(gaps.downloads).toHaveLength(0);
             expect(document.querySelectorAll("iframe")).toHaveLength(0);
-            expect(gaps.revoked).toEqual(gaps.loadedImages);
 
             consoleError.mockRestore();
         });

@@ -250,35 +250,23 @@ export default class SvgChartExport extends ChartExport {
     }
 
     /**
-     * Serializes the SVG to an SVG Blob and creates an object URL for it.
-     * Resolves to the object URL once the browser has confirmed the Blob is
-     * readable by loading it into a temporary Image element.
+     * Serializes the SVG to an SVG Blob and creates an object URL for it. The URL
+     * only names the file of the download. It is never loaded as an image, which
+     * a page with a Content-Security-Policy such as `img-src 'self' data:` would
+     * refuse.
      *
      * @param {Node} svg The cloned, style-inlined SVG element
      *
-     * @return {Promise<string>} Resolves to a blob object URL
+     * @return {string} A blob object URL
      *
      * @private
      */
     convertToObjectUrl(svg) {
-        return new Promise((resolve, reject) => {
-            const data = new XMLSerializer().serializeToString(svg);
-            const svgBlob = new Blob([data], { type: "image/svg+xml;charset=utf-8" });
-            const url = URL.createObjectURL(svgBlob);
-            const htmlImageElement = new Image();
+        const data = new XMLSerializer().serializeToString(svg);
+        const svgBlob = new Blob([data], { type: "image/svg+xml;charset=utf-8" });
 
-            htmlImageElement.onload = () => {
-                // Caller still needs the URL for triggerDownload — do not revoke here.
-                resolve(url);
-            };
-
-            htmlImageElement.onerror = () => {
-                URL.revokeObjectURL(url);
-                reject(new Error("Failed to load serialised SVG blob"));
-            };
-
-            htmlImageElement.src = url;
-        });
+        // triggerDownload() still needs the URL, so it is not revoked here.
+        return URL.createObjectURL(svgBlob);
     }
 
     /**

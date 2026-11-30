@@ -104,9 +104,11 @@ export default class PngChartExport extends ChartExport {
     }
 
     /**
-     * Serializes the SVG to a Blob, renders it onto a canvas with a white
+     * Serializes the SVG to a data URL, renders it onto a canvas with a white
      * background, and resolves with the resulting PNG data URL (using the
-     * octet-stream MIME type to force a download in all browsers).
+     * octet-stream MIME type to force a download in all browsers). The image is
+     * loaded from a data URL and not from an object URL, because a page with a
+     * Content-Security-Policy such as `img-src 'self' data:` refuses the latter.
      *
      * @param {SVGGraphicsElement} svg    The SVG element to render (typically a clone)
      * @param {number}             width  Canvas width in pixels
@@ -120,7 +122,7 @@ export default class PngChartExport extends ChartExport {
         return new Promise((resolve, reject) => {
             const data = new XMLSerializer().serializeToString(svg);
             const svgBlob = new Blob([data], { type: "image/svg+xml;charset=utf-8" });
-            const url = URL.createObjectURL(svgBlob);
+            const reader = new FileReader();
             const img = new Image();
 
             img.onload = () => {
@@ -132,8 +134,6 @@ export default class PngChartExport extends ChartExport {
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
                 ctx.drawImage(img, 0, 0);
 
-                URL.revokeObjectURL(url);
-
                 const imgURI = canvas
                     .toDataURL("image/png")
                     .replace("image/png", "image/octet-stream");
@@ -142,11 +142,16 @@ export default class PngChartExport extends ChartExport {
             };
 
             img.onerror = () => {
-                URL.revokeObjectURL(url);
                 reject(new Error("Failed to load SVG as image for PNG export"));
             };
 
-            img.src = url;
+            reader.onload = () => {
+                img.src = String(reader.result);
+            };
+            reader.onerror = () => {
+                reject(new Error("Failed to read the SVG for PNG export"));
+            };
+            reader.readAsDataURL(svgBlob);
         });
     }
 

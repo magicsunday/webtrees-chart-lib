@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 import PngChartExport from "src/chart/svg/export/png-chart-export.js";
-import { installBrowserGaps, readBlobText, stubBoundingBox } from "../../../support/jsdom-gaps.js";
+import { installBrowserGaps, stubBoundingBox } from "../../../support/jsdom-gaps.js";
 import { until } from "../../../support/wait.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -19,6 +19,9 @@ afterEach(() => {
     removeBoundingBox = undefined;
     document.body.innerHTML = "";
 });
+
+const decodeDataUrl = (url) =>
+    Buffer.from(url.slice(url.indexOf(",") + 1), "base64").toString("utf8");
 
 // A live chart with a group, a rectangle, an image that needs no fetch and one that is
 // fetched when the export inlines it. A rule of the page styles the rectangle, and the
@@ -51,7 +54,7 @@ const exportChart = async (box, fileName = "chart.png") => {
     return {
         download: gaps.downloads[0],
         drawing: gaps.drawings[0],
-        document: await readBlobText(gaps.blobs.get("blob:test-1")),
+        document: decodeDataUrl(gaps.loadedImages[0]),
     };
 };
 
@@ -103,12 +106,22 @@ describe("PngChartExport", () => {
             expect(drawing.fillStyle).toBe("rgb(255,255,255)");
             expect(drawing.filled).toEqual([[0, 0, 300, 200]]);
             expect(drawing.images).toHaveLength(1);
-            expect(await readBlobText(gaps.blobs.get(gaps.loadedImages[0]))).toContain('id="box"');
-            expect(gaps.blobs.get(gaps.loadedImages[0]).type).toBe("image/svg+xml;charset=utf-8");
-            expect(gaps.revoked).toEqual(gaps.loadedImages);
+            expect(decodeDataUrl(gaps.loadedImages[0])).toContain('id="box"');
         });
 
-        test("rejects and releases the object url when the svg cannot be loaded", async () => {
+        // A page may send a Content-Security-Policy such as `img-src 'self' data:`, which
+        // refuses an image from any other scheme.
+        test("loads the svg from a data url, which a strict image policy allows", async () => {
+            const chart = mountChart();
+            chart.querySelector("#stage").setAttribute("data-name", "Łukasz 張 ★");
+
+            await new PngChartExport().convertToDataUrl(chart, 300, 200);
+
+            expect(gaps.loadedImages[0]).toMatch(/^data:image\/svg\+xml;charset=utf-8;base64,/);
+            expect(decodeDataUrl(gaps.loadedImages[0])).toContain('data-name="Łukasz 張 ★"');
+        });
+
+        test("rejects when the svg cannot be loaded", async () => {
             gaps.restore();
             gaps = installBrowserGaps({ imageFails: true });
 
@@ -116,7 +129,6 @@ describe("PngChartExport", () => {
                 new PngChartExport().convertToDataUrl(mountChart(), 300, 200),
             ).rejects.toThrow("Failed to load SVG as image for PNG export");
 
-            expect(gaps.revoked).toEqual(gaps.loadedImages);
             expect(gaps.drawings).toHaveLength(0);
         });
     });

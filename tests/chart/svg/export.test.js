@@ -95,6 +95,26 @@ describe("ChartExport", () => {
             expect(svg.querySelector("image").hasAttribute("href")).toBe(false);
         });
 
+        // A browser reports a failed read through `error` and then through `loadend`.
+        test("removes the href of an image whose file cannot be read", async () => {
+            globalThis.fetch = jest.fn(() => Promise.resolve(okResponse()));
+            const read = jest
+                .spyOn(FileReader.prototype, "readAsDataURL")
+                .mockImplementation(function () {
+                    this.onerror?.(new ProgressEvent("error"));
+                    this.onloadend?.(new ProgressEvent("loadend"));
+                });
+            const svg = buildSvg([{ href: "https://example.test/a.png" }]);
+
+            try {
+                await new ChartExport().inlineImages(svg);
+            } finally {
+                read.mockRestore();
+            }
+
+            expect(svg.querySelector("image").hasAttribute("href")).toBe(false);
+        });
+
         test("keeps the other images when one of them fails", async () => {
             globalThis.fetch = jest.fn((url) =>
                 url.endsWith("bad.png")

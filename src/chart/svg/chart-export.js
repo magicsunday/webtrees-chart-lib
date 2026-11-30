@@ -45,17 +45,8 @@ export default class ChartExport {
 
                     return response.blob();
                 })
-                .then(
-                    (blob) =>
-                        new Promise((resolve) => {
-                            const reader = new FileReader();
-                            reader.onloadend = () => {
-                                img.setAttribute("href", String(reader.result));
-                                resolve(undefined);
-                            };
-                            reader.readAsDataURL(blob);
-                        }),
-                )
+                .then((blob) => this.readAsDataUrl(blob))
+                .then((source) => img.setAttribute("href", source))
                 .catch(() => {
                     // Remove href so exported file shows no broken image
                     img.removeAttribute("href");
@@ -63,6 +54,25 @@ export default class ChartExport {
         });
 
         return Promise.all(promises).then(() => svgNode);
+    }
+
+    /**
+     * Reads a blob as a data URL.
+     *
+     * @param {Blob} blob The blob to read
+     *
+     * @return {Promise<string>} Resolves to the data URL
+     *
+     * @protected
+     */
+    readAsDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(new Error("Failed to read a file for the export"));
+            reader.readAsDataURL(blob);
+        });
     }
 
     /**

@@ -153,7 +153,7 @@ describe("PngChartExport", () => {
 
             await expect(
                 new PngChartExport().convertToDataUrl(mountChart(), 300, 200),
-            ).rejects.toThrow("Failed to read the SVG for PNG export");
+            ).rejects.toThrow("Failed to read a file for the export");
 
             expect(gaps.revoked).toEqual(gaps.loadedImages);
             read.mockRestore();

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 import PngChartExport from "src/chart/svg/export/png-chart-export.js";
-import { installBrowserGaps, stubBoundingBox } from "../../../support/jsdom-gaps.js";
+import { installBrowserGaps, readBlobText, stubBoundingBox } from "../../../support/jsdom-gaps.js";
 import { until } from "../../../support/wait.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -54,7 +54,7 @@ const exportChart = async (box, fileName = "chart.png") => {
     return {
         download: gaps.downloads[0],
         drawing: gaps.drawings[0],
-        document: decodeDataUrl(gaps.loadedImages[0]),
+        document: await readBlobText(gaps.blobs.get("blob:test-1")),
     };
 };
 
@@ -106,22 +106,34 @@ describe("PngChartExport", () => {
             expect(drawing.fillStyle).toBe("rgb(255,255,255)");
             expect(drawing.filled).toEqual([[0, 0, 300, 200]]);
             expect(drawing.images).toHaveLength(1);
-            expect(decodeDataUrl(gaps.loadedImages[0])).toContain('id="box"');
+            expect(gaps.loadedImages).toHaveLength(1);
+            expect(await readBlobText(gaps.blobs.get(gaps.loadedImages[0]))).toContain('id="box"');
+            expect(gaps.blobs.get(gaps.loadedImages[0]).type).toBe("image/svg+xml;charset=utf-8");
+            expect(gaps.revoked).toEqual(gaps.loadedImages);
         });
 
         // A page may send a Content-Security-Policy such as `img-src 'self' data:`, which
-        // refuses an image from any other scheme.
-        test("loads the svg from a data url, which a strict image policy allows", async () => {
+        // refuses an image from a `blob:` URL.
+        test("loads the svg from a data url when the object url is refused", async () => {
+            gaps.restore();
+            gaps = installBrowserGaps({ imageFails: (source) => source.startsWith("blob:") });
             const chart = mountChart();
             chart.querySelector("#stage").setAttribute("data-name", "Łukasz 張 ★");
 
-            await new PngChartExport().convertToDataUrl(chart, 300, 200);
+            const result = await new PngChartExport().convertToDataUrl(chart, 300, 200);
 
-            expect(gaps.loadedImages[0]).toMatch(/^data:image\/svg\+xml;charset=utf-8;base64,/);
-            expect(decodeDataUrl(gaps.loadedImages[0])).toContain('data-name="Łukasz 張 ★"');
+            const [objectUrl, dataUrl] = gaps.loadedImages;
+
+            expect(result).toBe("data:image/octet-stream;base64,300x200");
+            expect(dataUrl).toMatch(/^data:image\/svg\+xml;charset=utf-8;base64,/);
+            expect(decodeDataUrl(dataUrl)).toContain('data-name="Łukasz 張 ★"');
+            expect(gaps.drawings).toHaveLength(1);
+            expect(gaps.revoked).toEqual([objectUrl]);
         });
 
-        test("rejects when the svg cannot be read", async () => {
+        test("rejects when the svg cannot be read for the data url", async () => {
+            gaps.restore();
+            gaps = installBrowserGaps({ imageFails: true });
             const read = jest
                 .spyOn(FileReader.prototype, "readAsDataURL")
                 .mockImplementation(function () {
@@ -132,11 +144,11 @@ describe("PngChartExport", () => {
                 new PngChartExport().convertToDataUrl(mountChart(), 300, 200),
             ).rejects.toThrow("Failed to read the SVG for PNG export");
 
-            expect(gaps.loadedImages).toHaveLength(0);
+            expect(gaps.revoked).toEqual(gaps.loadedImages);
             read.mockRestore();
         });
 
-        test("rejects when the svg cannot be loaded", async () => {
+        test("rejects and releases the object url when the svg cannot be loaded", async () => {
             gaps.restore();
             gaps = installBrowserGaps({ imageFails: true });
 
@@ -144,6 +156,8 @@ describe("PngChartExport", () => {
                 new PngChartExport().convertToDataUrl(mountChart(), 300, 200),
             ).rejects.toThrow("Failed to load SVG as image for PNG export");
 
+            expect(gaps.loadedImages).toHaveLength(2);
+            expect(gaps.revoked).toEqual([gaps.loadedImages[0]]);
             expect(gaps.drawings).toHaveLength(0);
         });
     });

@@ -37,7 +37,8 @@ export const readBlobText = (blob) =>
  * download click. Call `restore()` in an `afterEach`.
  *
  * @param {object}  [options]
- * @param {boolean} [options.imageFails] Whether an image reports an error instead of loading
+ * @param {boolean|((source: string) => boolean)} [options.imageFails] Whether an image reports an
+ *        error instead of loading, or which sources do
  *
  * @returns {{
  *     blobs: Map<string, Blob>,
@@ -77,7 +78,9 @@ export const installBrowserGaps = ({ imageFails = false } = {}) => {
     globalThis.Image = class {
         set src(value) {
             loadedImages.push(value);
-            setTimeout(() => (imageFails ? this.onerror?.() : this.onload?.()), 0);
+            const fails = typeof imageFails === "function" ? imageFails(value) : imageFails;
+
+            setTimeout(() => (fails ? this.onerror?.() : this.onload?.()), 0);
         }
     };
 

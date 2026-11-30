@@ -104,11 +104,11 @@ export default class PngChartExport extends ChartExport {
     }
 
     /**
-     * Serializes the SVG to a data URL, renders it onto a canvas with a white
+     * Serializes the SVG to a Blob, renders it onto a canvas with a white
      * background, and resolves with the resulting PNG data URL (using the
      * octet-stream MIME type to force a download in all browsers). The image is
-     * loaded from a data URL and not from an object URL, because a page with a
-     * Content-Security-Policy such as `img-src 'self' data:` refuses the latter.
+     * loaded from an object URL of the blob, and from a data URL when that is
+     * refused, because a Content-Security-Policy may allow only one of the two.
      *
      * @param {SVGGraphicsElement} svg    The SVG element to render (typically a clone)
      * @param {number}             width  Canvas width in pixels
@@ -119,13 +119,13 @@ export default class PngChartExport extends ChartExport {
      * @private
      */
     convertToDataUrl(svg, width, height) {
-        return new Promise((resolve, reject) => {
-            const data = new XMLSerializer().serializeToString(svg);
-            const svgBlob = new Blob([data], { type: "image/svg+xml;charset=utf-8" });
-            const reader = new FileReader();
-            const img = new Image();
+        const data = new XMLSerializer().serializeToString(svg);
+        const svgBlob = new Blob([data], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(svgBlob);
 
-            img.onload = () => {
+        return this.loadImage(url)
+            .catch(() => this.readAsDataUrl(svgBlob).then((source) => this.loadImage(source)))
+            .then((img) => {
                 const canvas = this.createCanvas(width, height);
                 // A fresh canvas always yields a 2D context.
                 const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
@@ -134,24 +134,46 @@ export default class PngChartExport extends ChartExport {
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
                 ctx.drawImage(img, 0, 0);
 
-                const imgURI = canvas
-                    .toDataURL("image/png")
-                    .replace("image/png", "image/octet-stream");
+                return canvas.toDataURL("image/png").replace("image/png", "image/octet-stream");
+            })
+            .finally(() => URL.revokeObjectURL(url));
+    }
 
-                resolve(imgURI);
-            };
+    /**
+     * Loads an image from the given source.
+     *
+     * @param {string} source The URL of the image
+     *
+     * @return {Promise<HTMLImageElement>} Resolves to the loaded image
+     *
+     * @private
+     */
+    loadImage(source) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
 
-            img.onerror = () => {
-                reject(new Error("Failed to load SVG as image for PNG export"));
-            };
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error("Failed to load SVG as image for PNG export"));
+            img.src = source;
+        });
+    }
 
-            reader.onload = () => {
-                img.src = String(reader.result);
-            };
-            reader.onerror = () => {
-                reject(new Error("Failed to read the SVG for PNG export"));
-            };
-            reader.readAsDataURL(svgBlob);
+    /**
+     * Reads a blob as a data URL.
+     *
+     * @param {Blob} blob The blob to read
+     *
+     * @return {Promise<string>} Resolves to the data URL
+     *
+     * @private
+     */
+    readAsDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(new Error("Failed to read the SVG for PNG export"));
+            reader.readAsDataURL(blob);
         });
     }
 

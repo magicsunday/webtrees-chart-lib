@@ -121,6 +121,21 @@ describe("PngChartExport", () => {
             expect(decodeDataUrl(gaps.loadedImages[0])).toContain('data-name="Łukasz 張 ★"');
         });
 
+        test("rejects when the svg cannot be read", async () => {
+            const read = jest
+                .spyOn(FileReader.prototype, "readAsDataURL")
+                .mockImplementation(function () {
+                    this.onerror?.(new ProgressEvent("error"));
+                });
+
+            await expect(
+                new PngChartExport().convertToDataUrl(mountChart(), 300, 200),
+            ).rejects.toThrow("Failed to read the SVG for PNG export");
+
+            expect(gaps.loadedImages).toHaveLength(0);
+            read.mockRestore();
+        });
+
         test("rejects when the svg cannot be loaded", async () => {
             gaps.restore();
             gaps = installBrowserGaps({ imageFails: true });

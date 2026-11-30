@@ -110,6 +110,41 @@ describe("ChartExport", () => {
             expect(svg.querySelector("image").hasAttribute("href")).toBe(false);
         });
 
+        // An image may name its file in the legacy XLink attribute, alone or beside `href`.
+        test.each([
+            [
+                "cannot be fetched",
+                () => {
+                    globalThis.fetch = jest.fn(() => Promise.reject(new Error("network")));
+                },
+            ],
+            [
+                "cannot be read",
+                () => {
+                    globalThis.fetch = jest.fn(() => Promise.resolve(okResponse()));
+                    jest.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(
+                        function () {
+                            this.onerror?.(new ProgressEvent("error"));
+                        },
+                    );
+                },
+            ],
+        ])("leaves no reference on an image whose file %s", async (_name, arrange) => {
+            arrange();
+            const svg = buildSvg([{}, { href: "https://example.test/b.png" }]);
+
+            for (const image of svg.querySelectorAll("image")) {
+                image.setAttributeNS(XLINK_NS, "xlink:href", "https://example.test/legacy.png");
+            }
+
+            await new ChartExport().inlineImages(svg);
+
+            for (const image of svg.querySelectorAll("image")) {
+                expect(image.hasAttribute("href")).toBe(false);
+                expect(image.hasAttributeNS(XLINK_NS, "href")).toBe(false);
+            }
+        });
+
         test("keeps the other images when one of them fails", async () => {
             globalThis.fetch = jest.fn((url) =>
                 url.endsWith("bad.png")
@@ -166,6 +201,7 @@ describe("ChartExport", () => {
             expect(svg.querySelector("image").getAttribute("href")).toMatch(
                 /^data:image\/png;base64,/,
             );
+            expect(svg.querySelector("image").hasAttributeNS(XLINK_NS, "href")).toBe(false);
         });
     });
 });

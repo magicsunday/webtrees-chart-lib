@@ -250,6 +250,7 @@ export default class LineChart extends BaseWidget {
     /**
      * @param {{
      *     categories: string[],
+     *     axisLabels?: Record<string, string>,
      *     series: Array<{
      *         name: string,
      *         values: Array<number|null>,
@@ -258,7 +259,11 @@ export default class LineChart extends BaseWidget {
      *         tooltipLabels?: string[]
      *     }>
      * }|null|undefined} data
-     *   - `categories` is the x-axis label list in display order.
+     *   - `categories` is the category list in display order and the default
+     *     source for tick, tooltip and point accessibility labels.
+     *   - `axisLabels` optionally overrides visible tick captions by category
+     *     (including explicit newlines). Missing or empty overrides use the
+     *     category itself. This does not change point names or tooltips.
      *   - `series[i].values[j]` is the y value of series `i` at
      *     category `j` — the array length must match the
      *     categories list (missing trailing entries are treated
@@ -284,16 +289,19 @@ export default class LineChart extends BaseWidget {
             return this.renderEmptyState(this.emptyMessage);
         }
 
-        const { categories, series } = validated;
+        const { categories, axisLabels, series } = validated;
         const isMultiSeries = series.length > 1;
 
         const x = scalePoint().domain(categories).padding(0.5);
         const xLabelEvery = this.xLabelEvery;
+        /** @param {string} category */
+        const tickLabel = (category) => axisLabels.get(category) ?? category;
         /** @type {Map<string, string[]>} */
         const tickLines = new Map();
         for (const [index, label] of x.domain().entries()) {
-            if (index % xLabelEvery === 0 && /[\r\n]/.test(label)) {
-                tickLines.set(label, label.split(/\r\n?|\n/));
+            const text = tickLabel(label);
+            if (index % xLabelEvery === 0 && /[\r\n]/.test(text)) {
+                tickLines.set(label, text.split(/\r\n?|\n/));
             }
         }
         const tickLineHeight = 14;
@@ -366,7 +374,7 @@ export default class LineChart extends BaseWidget {
 
         // X-axis: show every Nth tick so dense series stay readable.
         const xAxis = axisBottom(x).tickFormat((label, index) =>
-            index % xLabelEvery === 0 ? String(label) : "",
+            index % xLabelEvery === 0 ? tickLabel(String(label)) : "",
         );
         const categoryAxis = inner
             .append("g")
@@ -667,18 +675,19 @@ export default class LineChart extends BaseWidget {
     }
 
     /**
-     * Validate the input payload into a normalised `{categories, series}`
+     * Validate the input payload into a normalised `{categories, axisLabels, series}`
      * shape, or return null to signal the empty-state path.
      *
      * @param {unknown} data
      *
-     * @returns {{categories: string[], series: Array<{name: string, values: Array<number|null>, class: string, tooltips: string[], tooltipLabels: string[]}>}|null}
+     * @returns {{categories: string[], axisLabels: Map<string, string>, series: Array<{name: string, values: Array<number|null>, class: string, tooltips: string[], tooltipLabels: string[]}>}|null}
      */
     _validate(data) {
         if (data === null || data === undefined || typeof data !== "object") {
             return null;
         }
-        const payload = /** @type {{categories?: unknown, series?: unknown}} */ (data);
+        const payload =
+            /** @type {{categories?: unknown, axisLabels?: unknown, series?: unknown}} */ (data);
         const categories = Array.isArray(payload.categories)
             ? payload.categories
                   .filter((label) => typeof label === "string" && label !== "")
@@ -732,7 +741,22 @@ export default class LineChart extends BaseWidget {
             return null;
         }
 
-        return { categories, series };
+        /** @type {Map<string, string>} */
+        const axisLabels = new Map();
+        const rawAxisLabels = payload.axisLabels;
+        if (
+            rawAxisLabels !== null &&
+            typeof rawAxisLabels === "object" &&
+            !Array.isArray(rawAxisLabels)
+        ) {
+            for (const [category, label] of Object.entries(rawAxisLabels)) {
+                if (typeof label === "string" && label !== "") {
+                    axisLabels.set(category, label);
+                }
+            }
+        }
+
+        return { categories, axisLabels, series };
     }
 
     /**

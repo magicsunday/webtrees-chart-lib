@@ -5,6 +5,7 @@
  * LICENSE file distributed with this source code.
  */
 
+import { select } from "d3-selection";
 import { createChartTooltip, tooltipHeader } from "../tooltip.js";
 import { safeHref } from "../util/safe-href.js";
 import BaseWidget from "./base-widget.js";
@@ -55,6 +56,8 @@ const EDGE_THRESHOLD_PX = 4;
  * as text, never parsed. The widget emits no selection event.
  *
  * Options — `emptyMessage` (placeholder text) with a native get/set accessor.
+ * With `animateOnReveal: true`, connector glyphs fade in on `playEntry()`.
+ * The beads stay visible and interactive throughout.
  *
  * Styling hooks (the consumer's stylesheet owns colour, shape and the edge-fade
  * gradient — the widget ships no opinionated palette): the root is a
@@ -116,6 +119,20 @@ export default class SequenceChain extends BaseWidget {
         updateEdgeFlags(scroll);
 
         this.target.appendChild(root);
+
+        // Only reveal the decorative connectors. The captions, links and
+        // keyboard focus remain available even before the animation starts.
+        if (this.options.animateOnReveal === true && items.length > 1) {
+            const rings = select(track)
+                .selectAll("svg.msc-sequence-chain-ring")
+                .style("opacity", 0);
+            this._runEntry((animate) => {
+                this._enter(rings, animate, "sequence-connectors", 500, (_ring, index) =>
+                    Math.min(index * 20, 100),
+                ).style("opacity", null);
+            });
+        }
+
         return root;
     }
 }

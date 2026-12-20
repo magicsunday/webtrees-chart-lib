@@ -429,6 +429,32 @@ describe("LineChart — perPointTooltip opt-in", () => {
 });
 
 describe("LineChart — explicit multiline category labels", () => {
+    test("collapses blanks around line breaks in a point label", () => {
+        makeTarget();
+        new LineChart("#l").draw({
+            categories: ["a \t\r\n\n b", "plain  spaced"],
+            series: [{ name: "Births", values: [1, 2] }],
+        });
+
+        const points = document.querySelectorAll("#l .msc-line-chart-point");
+        expect(points[0]?.getAttribute("aria-label")).toBe("a b: 1");
+        expect(points[1]?.getAttribute("aria-label")).toBe("plain  spaced: 2");
+    });
+
+    test("draws a label of a very long blank run without stalling", () => {
+        makeTarget();
+        const blanks = " ".repeat(200000);
+        const started = performance.now();
+        new LineChart("#l").draw({
+            categories: [`${blanks}x`, `${blanks}y`],
+            series: [{ name: "Births", values: [1, 2] }],
+        });
+
+        expect(document.querySelectorAll("#l .msc-line-chart-point")).toHaveLength(2);
+        // Quadratic matching would take many seconds here, a linear pass a few milliseconds.
+        expect(performance.now() - started).toBeLessThan(2000);
+    });
+
     test("wraps a visible tick while keeping its point title and tooltip on one line", () => {
         makeTarget();
         const chart = new LineChart("#l", { xLabel: "Year" });

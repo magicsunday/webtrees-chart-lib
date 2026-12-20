@@ -100,6 +100,182 @@ describe("WorldMap — empty + null states", () => {
     });
 });
 
+describe("WorldMap — scale legend", () => {
+    test("samples the actual scale, including a domain endpoint without a rendered polygon", () => {
+        const target = makeTarget();
+        const widget = new WorldMap(target, {
+            geojson: FAKE_GEO,
+            accent: "#214c90",
+            legendLabel: "Records",
+        });
+        widget.draw([
+            { code: "DE", count: 2 },
+            { code: "FR", count: 6 },
+            { code: "MC", count: 10 },
+        ]);
+
+        const legend = target.querySelector(".msc-world-map-legend");
+        const swatches = legend.querySelectorAll("span");
+        const [de, fr] = target.querySelectorAll("path");
+        const fills = [de.style.fill, fr.style.fill];
+
+        expect(legend.textContent).toBe("Records: 2–10");
+        expect(swatches[0].style.backgroundColor).toBe(fills[0]);
+        expect(swatches[2].style.backgroundColor).toBe(fills[1]);
+        expect(fills[0]).not.toBe(fills[1]);
+
+        widget.draw([
+            { code: "DE", count: 2 },
+            { code: "FR", count: 10 },
+        ]);
+        expect(target.querySelectorAll(".msc-world-map-legend")).toHaveLength(1);
+        expect(target.querySelector("path[data-iso='FR']").style.fill).toBe(
+            swatches[4].style.backgroundColor,
+        );
+
+        widget.draw([{ code: "MC", count: 10 }]);
+        expect(target.querySelector(".msc-world-map-legend")).toBeNull();
+    });
+
+    test("stacks map and legend in one root of its own, within the configured height", () => {
+        const target = makeTarget();
+        const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+        Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+            configurable: true,
+            get() {
+                return this.classList.contains("msc-world-map-legend") ? 40 : 0;
+            },
+        });
+
+        try {
+            const widget = new WorldMap(target, {
+                geojson: FAKE_GEO,
+                legendLabel: "Records",
+                height: 300,
+            });
+            widget.draw([{ code: "DE", count: 5 }]);
+            widget.draw([{ code: "DE", count: 5 }]);
+        } finally {
+            if (original === undefined) {
+                Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
+            } else {
+                Object.defineProperty(HTMLElement.prototype, "offsetHeight", original);
+            }
+        }
+
+        expect(target.children).toHaveLength(1);
+        const frame = target.firstElementChild;
+        expect(frame.classList.contains("msc-world-map-frame")).toBe(true);
+        expect(Array.from(frame.children, (child) => child.getAttribute("class"))).toEqual([
+            "msc-world-map",
+            "msc-world-map-legend",
+        ]);
+        expect(frame.firstElementChild.getAttribute("height")).toBe("260");
+    });
+
+    test("removes the legend root when the next draw colours no country", () => {
+        const target = makeTarget();
+        const widget = new WorldMap(target, { geojson: FAKE_GEO, legendLabel: "Records" });
+        widget.draw([{ code: "DE", count: 5 }]);
+        widget.draw([]);
+
+        expect(Array.from(target.children, (child) => child.getAttribute("class"))).toEqual([
+            "msc-world-map",
+        ]);
+    });
+
+    test("trims the caption, formats the endpoints and places the swatches on the scale", () => {
+        const target = makeTarget();
+        const widget = new WorldMap(target, {
+            geojson: FAKE_GEO,
+            legendLabel: "  Records  ",
+        });
+        widget.draw([
+            { code: "DE", count: 2000 },
+            { code: "FR", count: 4000 },
+            { code: "MC", count: 10000 },
+            { code: "AD", count: 8000 },
+        ]);
+
+        const legend = target.querySelector(".msc-world-map-legend");
+        expect(legend.firstElementChild.textContent).toBe(
+            `Records: ${(2000).toLocaleString()}–${(10000).toLocaleString()}`,
+        );
+
+        const bar = legend.lastElementChild;
+        expect(bar.getAttribute("aria-hidden")).toBe("true");
+        const swatches = Array.from(bar.children, (swatch) => swatch.style.backgroundColor);
+        const fill = (iso) => target.querySelector(`path[data-iso='${iso}']`).style.fill;
+        // 4000 lies a quarter of the way from 2000 to 10000.
+        expect(swatches[1]).toBe(fill("FR"));
+
+        widget.draw([
+            { code: "DE", count: 6000 },
+            { code: "FR", count: 8000 },
+            { code: "MC", count: 2000 },
+            { code: "AD", count: 10000 },
+        ]);
+        const redrawn = Array.from(
+            target.querySelectorAll(".msc-world-map-legend span"),
+            (swatch) => swatch.style.backgroundColor,
+        );
+        expect(redrawn[2]).toBe(fill("DE"));
+        expect(redrawn[3]).toBe(fill("FR"));
+    });
+
+    test.each([
+        ["blank", "   "],
+        ["not a string", 7],
+    ])("renders no legend when legendLabel is %s", (_, legendLabel) => {
+        const target = makeTarget();
+        const widget = new WorldMap(target, { geojson: FAKE_GEO, legendLabel });
+        widget.draw([{ code: "DE", count: 5 }]);
+
+        expect(widget.legendLabel).toBe("");
+        expect(target.querySelector(".msc-world-map-legend")).toBeNull();
+    });
+
+    test("legendLabel assigned after construction applies on the next draw", () => {
+        const target = makeTarget();
+        const widget = new WorldMap(target, { geojson: FAKE_GEO });
+        widget.legendLabel = " Records ";
+        widget.draw([{ code: "DE", count: 5 }]);
+
+        expect(widget.legendLabel).toBe("Records");
+        expect(target.querySelector(".msc-world-map-legend")).not.toBeNull();
+    });
+
+    test("keeps the existing rendering unchanged unless a legend is requested", () => {
+        const target = makeTarget();
+        const sibling = document.createElement("div");
+        target.append(sibling);
+        new WorldMap(target, { geojson: FAKE_GEO }).draw([{ code: "DE", count: 5 }]);
+
+        expect(target.querySelector(".msc-world-map-legend")).toBeNull();
+        expect(target.querySelector(".msc-world-map-frame")).toBeNull();
+        expect(target.lastElementChild).toBe(target.querySelector(":scope > svg.msc-world-map"));
+        expect(target.firstElementChild).toBe(sibling);
+        expect(target.lastElementChild.getAttribute("style")).toBe(
+            "max-width: 100%; height: auto;",
+        );
+    });
+
+    test("states the scale endpoints of a draw with equal counts", () => {
+        const target = makeTarget();
+        const widget = new WorldMap(target, { geojson: FAKE_GEO, legendLabel: "Records" });
+        widget.draw([{ code: "DE", count: 5 }]);
+
+        const legend = target.querySelector(".msc-world-map-legend");
+        const swatches = Array.from(
+            legend.querySelectorAll("span"),
+            (swatch) => swatch.style.backgroundColor,
+        );
+        expect(legend.firstElementChild.textContent).toBe("Records: 0–5");
+        expect(swatches[0]).not.toBe(swatches[4]);
+        expect(swatches[4]).toBe(target.querySelector("path[data-iso='DE']").style.fill);
+    });
+});
+
 describe("WorldMap — choropleth rendering", () => {
     test("renders one <path.msc-world-map-region> per geojson feature", () => {
         makeTarget();

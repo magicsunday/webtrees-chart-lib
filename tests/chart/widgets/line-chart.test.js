@@ -204,6 +204,28 @@ describe("LineChart — redraw + edge cases", () => {
         ).map((c) => c.getAttribute("aria-label"));
         expect(points).toEqual(["a: 1", "b: 2", "c: 0", "d: 0"]);
     });
+
+    test("invalid values render at zero without turning a null gap into a point", () => {
+        stubReducedMotion();
+        makeTarget();
+        new LineChart("#l", {}).draw({
+            categories: ["valid", "negative", "infinite", "not a number", "suppressed"],
+            series: [{ name: "Synthetic rate", values: [10, -2, Infinity, NaN, null] }],
+        });
+
+        const points = [...document.querySelectorAll("#l .msc-line-chart-point")];
+        expect(points.map((point) => point.getAttribute("aria-label"))).toEqual([
+            "valid: 10",
+            "negative: 0",
+            "infinite: 0",
+            "not a number: 0",
+        ]);
+
+        const y = points.map((point) => Number(point.getAttribute("cy")));
+        expect(y.every(Number.isFinite)).toBe(true);
+        expect(y[0]).toBeLessThan(y[1]);
+        expect(y.slice(2)).toEqual([y[1], y[1]]);
+    });
 });
 
 describe("LineChart — multiSeriesArea opt-in", () => {
@@ -407,6 +429,32 @@ describe("LineChart — perPointTooltip opt-in", () => {
 });
 
 describe("LineChart — explicit multiline category labels", () => {
+    test("collapses blanks around line breaks in a point label", () => {
+        makeTarget();
+        new LineChart("#l").draw({
+            categories: ["a \t\r\n\n b", "plain  spaced"],
+            series: [{ name: "Births", values: [1, 2] }],
+        });
+
+        const points = document.querySelectorAll("#l .msc-line-chart-point");
+        expect(points[0]?.getAttribute("aria-label")).toBe("a b: 1");
+        expect(points[1]?.getAttribute("aria-label")).toBe("plain  spaced: 2");
+    });
+
+    test("draws a label of a very long blank run without stalling", () => {
+        makeTarget();
+        const blanks = " ".repeat(200000);
+        const started = performance.now();
+        new LineChart("#l").draw({
+            categories: [`${blanks}x`, `${blanks}y`],
+            series: [{ name: "Births", values: [1, 2] }],
+        });
+
+        expect(document.querySelectorAll("#l .msc-line-chart-point")).toHaveLength(2);
+        // Quadratic matching would take many seconds here, a linear pass a few milliseconds.
+        expect(performance.now() - started).toBeLessThan(2000);
+    });
+
     test("wraps a visible tick while keeping its point title and tooltip on one line", () => {
         makeTarget();
         const chart = new LineChart("#l", { xLabel: "Year" });
@@ -571,6 +619,30 @@ describe("LineChart — multiline tick geometry", () => {
         expect(secondLineDy).toBeGreaterThan(0);
         expect(captionOffset() - singleLineOffset).toBe(secondLineDy);
         expect(tick?.getAttribute("aria-label")).toBe("21st century BCE");
+    });
+
+    test("reserves the height of the tallest visible multiline tick", () => {
+        makeTarget();
+        const chart = new LineChart("#l", { xLabel: "Year" });
+        const series = [{ name: "Births", values: [1, 2, 3] }];
+        const axisY = () =>
+            Number(
+                /,\s*([\d.]+)\)/.exec(
+                    document
+                        .querySelector("#l .msc-line-chart-x-axis")
+                        ?.getAttribute("transform") ?? "",
+                )?.[1],
+            );
+
+        chart.draw({ categories: ["a", "b", "c"], series });
+        const noBreak = axisY();
+        chart.draw({ categories: ["a\nb", "b", "c"], series });
+        const oneBreak = axisY();
+        chart.draw({ categories: ["a\nb", "b\nc\nd", "c"], series });
+        const twoBreaks = axisY();
+
+        expect(noBreak - oneBreak).toBeGreaterThan(0);
+        expect(noBreak - twoBreaks).toBe(2 * (noBreak - oneBreak));
     });
 });
 

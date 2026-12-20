@@ -7,7 +7,7 @@
 
 import { max } from "d3-array";
 import { axisBottom, axisLeft } from "d3-axis";
-import { brushX } from "d3-brush";
+import { brushSelection, brushX } from "d3-brush";
 import { interpolate } from "d3-interpolate";
 import { path } from "d3-path";
 import { scaleBand, scaleLinear } from "d3-scale";
@@ -39,6 +39,132 @@ const BAR_PADDING = 0.2;
 
 /** @type {Set<unknown>} */
 const ORIENTATIONS = new Set(["vertical", "horizontal"]);
+
+const CATEGORY_LABEL_LINE_HEIGHT = 16;
+
+/**
+ * @param {Array<{label: string, axisLabel?: string|number|undefined}>} rows
+ * @param {boolean} isVertical
+ * @returns {Map<string, string[]>}
+ */
+function categoryDisplayLabels(rows, isVertical) {
+    const labels = new Map();
+    if (isVertical) {
+        for (const { label, axisLabel } of rows) {
+            if (typeof axisLabel === "string" && axisLabel.trim() !== "") {
+                labels.set(label, axisLabel.trim().split(/\r?\n/));
+            }
+        }
+    }
+
+    return labels;
+}
+
+/**
+ * @param {Map<string, string[]>} displayLabels
+ * @returns {number}
+ */
+function categoryLabelBandHeight(displayLabels) {
+    return (
+        ((max(displayLabels.values(), (lines) => lines.length) ?? 1) - 1) *
+        CATEGORY_LABEL_LINE_HEIGHT
+    );
+}
+
+/**
+ * Format only the vertical category-axis text, leaving the scale key untouched.
+ *
+ * @param {SVGGElement|null} axis
+ * @param {Map<string, string[]>} displayLabels
+ */
+function renderDisplayLabels(axis, displayLabels) {
+    if (axis === null || displayLabels.size === 0) {
+        return;
+    }
+
+    for (const tick of axis.querySelectorAll("text")) {
+        const category = tick.textContent ?? "";
+        const lines = displayLabels.get(category);
+        if (lines === undefined) {
+            continue;
+        }
+
+        tick.setAttribute("aria-label", category);
+        if (lines.length === 1) {
+            tick.textContent = lines[0] ?? category;
+            continue;
+        }
+
+        tick.replaceChildren();
+        const text = select(tick);
+        lines.forEach((line, index) => {
+            const span = text.append("tspan").attr("x", 0).text(line);
+            if (index > 0) {
+                span.attr("dy", CATEGORY_LABEL_LINE_HEIGHT);
+            }
+        });
+    }
+}
+
+/**
+ * Measure the widest physical line rather than the sum of all tspan advances.
+ *
+ * @param {SVGTextElement} tick
+ * @returns {number}
+ */
+function tickWidth(tick) {
+    const lines = tick.querySelectorAll("tspan");
+    const items = lines.length > 0 ? [...lines] : [tick];
+    return (
+        max(items, (item) =>
+            typeof item.getComputedTextLength === "function" ? item.getComputedTextLength() : 0,
+        ) ?? 0
+    );
+}
+
+/**
+ * Determine a uniform tick stride from styled SVG text. The label widths and
+ * the category positions share SVG coordinates, even inside a scaled viewBox.
+ * Ticks are centred on their band, so the stride starts at the first label
+ * that fits inside the svg and labels sticking out of it are left out.
+ *
+ * @param {SVGGElement|null} axis
+ * @param {import("d3-scale").ScaleBand<string>} categorical
+ * @param {number} offset Horizontal position of the axis inside the svg.
+ * @param {number} svgWidth
+ * @returns {string[]|null} Thinned ticks, or null to keep the original axis.
+ */
+function thinnedTicks(axis, categorical, offset, svgWidth) {
+    const categories = categorical.domain();
+    const step = categorical.step();
+    if (axis === null || step <= 0) {
+        return null;
+    }
+
+    const widths = [...axis.querySelectorAll("text")].map(tickWidth);
+    const longest = max(widths) ?? 0;
+
+    // An invisible or non-layout environment cannot supply usable widths.
+    const tickGap = 8;
+    const stride = longest > 0 ? Math.ceil((longest + tickGap) / step) : 1;
+    if (stride <= 1) {
+        return null;
+    }
+
+    const fits = categories.map((category, index) => {
+        const center = offset + (categorical(category) ?? 0) + categorical.bandwidth() / 2;
+        const half = (widths[index] ?? 0) / 2;
+
+        return center - half >= 0 && center + half <= svgWidth;
+    });
+    const anyFits = fits.includes(true);
+    // With no label narrow enough for the svg, the plain stride is all that is left.
+    const first = anyFits ? fits.indexOf(true) : 0;
+
+    return categories.filter(
+        (_, index) => index >= first && (index - first) % stride === 0 && (fits[index] || !anyFits),
+    );
+}
 
 /**
  * Bar / histogram widget for categorical `{label, value}` rows. Renders either
@@ -77,6 +203,9 @@ const ORIENTATIONS = new Set(["vertical", "horizontal"]);
  * @link    https://github.com/magicsunday/webtrees-chart-lib/
  */
 export default class BarChart extends BaseWidget {
+    /** @type {(() => boolean)|undefined} */
+    #relayoutBars;
+
     /**
      * @param {string|HTMLElement} target
      * @param {{
@@ -85,6 +214,7 @@ export default class BarChart extends BaseWidget {
      *     margin?: {top: number, right: number, bottom: number, left: number},
      *     orientation?: "vertical" | "horizontal",
      *     brush?: boolean,
+     *     thinCategoryLabels?: boolean,
      *     xLabel?: string,
      *     yLabel?: string,
      *     emptyMessage?: string,
@@ -101,6 +231,7 @@ export default class BarChart extends BaseWidget {
         // the convenient bulk-init path and `widget.field = …` works afterwards.
         this.orientation = this.options.orientation;
         this.brush = this.options.brush;
+        this.thinCategoryLabels = this.options.thinCategoryLabels;
         this.xLabel = this.options.xLabel;
         this.yLabel = this.options.yLabel;
     }
@@ -146,6 +277,23 @@ export default class BarChart extends BaseWidget {
     }
 
     /**
+     * Thin overlapping labels on the horizontal category axis, without changing
+     * the underlying bars. This is opt-in to preserve existing axes.
+     *
+     * @returns {boolean}
+     */
+    get thinCategoryLabels() {
+        return this._thinCategoryLabels === true;
+    }
+
+    /**
+     * @param {boolean|undefined} value Enable thinning for vertical charts.
+     */
+    set thinCategoryLabels(value) {
+        this._thinCategoryLabels = value === true;
+    }
+
+    /**
      * The optional caption rendered below the category axis (vertical
      * orientation). An empty string suppresses the caption.
      *
@@ -184,15 +332,29 @@ export default class BarChart extends BaseWidget {
     }
 
     /**
-     * @param {Array<{label: string, value: number, class?: string, tooltip?: string, tooltipLabel?: string}>|null|undefined} data
+     * Reflow an opted-in vertical chart after its visible host changes width.
+     * The caller owns resize scheduling. A drag already in progress completes
+     * against its original geometry before the new width takes effect.
+     *
+     * @returns {boolean} Whether the chart reflowed immediately.
+     */
+    relayout() {
+        return this.#relayoutBars?.() ?? false;
+    }
+
+    /**
+     * @param {Array<{label: string, value: number, class?: string, tooltip?: string, tooltipLabel?: string, axisLabel?: string}>|null|undefined} data
      *   Categorical rows in display order. `class` is applied as
      *   the `class` attribute on the `<rect>` element so consumer
      *   CSS can colour individual bars. `tooltip` overrides the
-     *   default value rendering inside the chart-lib tooltip.
+     *   default value rendering inside the chart-lib tooltip. `axisLabel` is
+     *   optional display-only text for vertical category ticks: explicit line
+     *   breaks are respected, and the canonical `label` still names the bar.
      *
      * @returns {SVGSVGElement|HTMLElement}
      */
     draw(data) {
+        this.#relayoutBars = undefined;
         this._clearRoot("svg.msc-bar-chart");
 
         if (!Array.isArray(data) || data.length === 0) {
@@ -200,7 +362,7 @@ export default class BarChart extends BaseWidget {
         }
 
         const rows = sanitizeLabelValueRows(data, {
-            passthrough: ["class", "tooltip", "tooltipLabel"],
+            passthrough: ["class", "tooltip", "tooltipLabel", "axisLabel"],
         }).map((row) => ({
             ...row,
             class: typeof row.class === "string" ? row.class : "",
@@ -223,17 +385,20 @@ export default class BarChart extends BaseWidget {
         const yLabelBandWidth = 18;
         const baseMargin = this.margin;
         const isVerticalOrientation = this._orientation === "vertical";
+        const displayLabels = categoryDisplayLabels(rows, isVerticalOrientation);
+        const labelBandHeight = categoryLabelBandHeight(displayLabels);
         const margin = {
             ...baseMargin,
             bottom:
                 baseMargin.bottom +
+                labelBandHeight +
                 (this._xLabel !== "" && isVerticalOrientation ? xLabelBandHeight : 0),
             left:
                 baseMargin.left +
                 (this._yLabel !== "" && !isVerticalOrientation ? yLabelBandWidth : 0),
         };
-        const height = this._resolveHeight(DEFAULT_OPTIONS.height);
-        const width = this._resolveWidth(600, 240);
+        const height = this._resolveHeight(DEFAULT_OPTIONS.height) + labelBandHeight;
+        let width = this._resolveWidth(600, 240);
         const innerWidth = width - margin.left - margin.right;
         const innerHeight = height - margin.top - margin.bottom;
         const isVertical = isVerticalOrientation;
@@ -267,23 +432,41 @@ export default class BarChart extends BaseWidget {
         const categoryAxisGroup = inner
             .append("g")
             .attr("class", isVertical ? "msc-bar-chart-x-axis" : "msc-bar-chart-y-axis")
-            .attr("transform", isVertical ? `translate(0, ${innerHeight})` : "translate(0, 0)")
-            .call(categoryAxis)
-            .call(stripAxisDomainPath)
-            .call(stripAxisTickLines);
+            .attr("transform", isVertical ? `translate(0, ${innerHeight})` : "translate(0, 0)");
+        const renderCategoryAxis = () => {
+            categoryAxisGroup.call(categoryAxis.tickValues(null));
+            renderDisplayLabels(categoryAxisGroup.node(), displayLabels);
+
+            if (isVertical && this.thinCategoryLabels) {
+                const ticks = thinnedTicks(
+                    categoryAxisGroup.node(),
+                    categorical,
+                    margin.left,
+                    width,
+                );
+                if (ticks !== null) {
+                    categoryAxisGroup.call(categoryAxis.tickValues(ticks));
+                    renderDisplayLabels(categoryAxisGroup.node(), displayLabels);
+                }
+            }
+
+            categoryAxisGroup.call(stripAxisDomainPath).call(stripAxisTickLines);
+        };
+        renderCategoryAxis();
 
         // Editorial layout: the only visible axis chrome is a
         // single faint horizontal rule rendered *below* the tick
         // labels, which closes the histogram block off from the
         // section divider that follows.
+        const ruleY = 26 + labelBandHeight;
         if (isVertical) {
             categoryAxisGroup
                 .append("line")
                 .attr("class", "msc-bar-chart-x-axis-rule")
                 .attr("x1", 0)
                 .attr("x2", innerWidth)
-                .attr("y1", 26)
-                .attr("y2", 26);
+                .attr("y1", ruleY)
+                .attr("y2", ruleY);
         }
 
         // Optional axis captions (category / value caption). The
@@ -296,7 +479,6 @@ export default class BarChart extends BaseWidget {
         // baseline ~7 px below the rule, symmetric with the ~9 px
         // gap above the rule that the ticks occupy.
         if (isVertical && this._xLabel !== "") {
-            const ruleY = 26;
             const tickYOffset = 9;
             inner
                 .append("text")
@@ -338,13 +520,17 @@ export default class BarChart extends BaseWidget {
             .attr("tabindex", "0")
             .attr("aria-label", (row) => `${row.label}: ${row.value.toLocaleString()}`);
 
+        let retryRelayout = false;
+        /** @type {ReturnType<BarChart["_attachBrush"]>|undefined} */
+        let brush;
+
         if (isVertical) {
             // Cap each bar at the mockup's 56 px and centre it within
             // the band so wide-card histograms (few categories, lots
             // of horizontal room) don't render block-thick columns.
             const MAX_BAR_WIDTH = 56;
-            const barWidth = Math.min(categorical.bandwidth(), MAX_BAR_WIDTH);
-            const inset = (categorical.bandwidth() - barWidth) / 2;
+            const barWidth = () => Math.min(categorical.bandwidth(), MAX_BAR_WIDTH);
+            const inset = () => (categorical.bandwidth() - barWidth()) / 2;
             /**
              * Path of one vertical bar growing up off the baseline. A height of 0
              * (an empty band and the entrance keyframe) gives the builder's
@@ -360,10 +546,10 @@ export default class BarChart extends BaseWidget {
                     base: innerHeight,
                     length: heightPx,
                     cross: xPos,
-                    thickness: barWidth,
+                    thickness: barWidth(),
                 });
             /** @param {{label: string, value: number}} row */
-            const xOf = (row) => (categorical(row.label) ?? 0) + inset;
+            const xOf = (row) => (categorical(row.label) ?? 0) + inset();
             // A zero-value band is pinned to height 0 by its VALUE, not by the
             // scale: `linear(0)` can land a hair above the baseline (nice()/
             // float rounding), which would otherwise clamp the empty bar up to
@@ -439,6 +625,55 @@ export default class BarChart extends BaseWidget {
                             .attrTween("y", labelRideTween),
                 );
             });
+
+            if (this.thinCategoryLabels) {
+                const root = svg.node();
+                const valueNodes = values.nodes();
+                let measuredWithVisibleHost = this.target.clientWidth > 0;
+
+                this.#relayoutBars = () => {
+                    if (root?.parentNode !== this.target || this.target.clientWidth <= 0) {
+                        return false;
+                    }
+
+                    const nextWidth = this._resolveWidth(600, 240);
+                    if (nextWidth === width && measuredWithVisibleHost) {
+                        return false;
+                    }
+                    if (brush?.active()) {
+                        retryRelayout = true;
+
+                        return false;
+                    }
+
+                    width = nextWidth;
+                    measuredWithVisibleHost = true;
+                    const nextInnerWidth = width - margin.left - margin.right;
+                    categorical.range([0, nextInnerWidth]);
+                    svg.attr("viewBox", `0 0 ${width} ${height}`);
+                    renderCategoryAxis();
+                    categoryAxisGroup
+                        .select(".msc-bar-chart-x-axis-rule")
+                        .attr("x2", nextInnerWidth);
+                    inner.select(".msc-bar-chart-x-label").attr("x", nextInnerWidth / 2);
+
+                    // The value follows the same entrance progress as its bar.
+                    // Keep the current y keyframe and let any running tween
+                    // continue using the updated scale, without starting it again.
+                    bars.attr("d", (row, index) => {
+                        const y = Number(valueNodes[index]?.getAttribute("y"));
+
+                        return barPath(xOf(row), row.value <= 0 ? 0 : innerHeight - y - 6);
+                    });
+                    values.attr(
+                        "x",
+                        (row) => (categorical(row.label) ?? 0) + categorical.bandwidth() / 2,
+                    );
+                    brush?.resize(nextInnerWidth);
+
+                    return true;
+                };
+            }
         } else {
             // Horizontal layout: render as plain rectangles (no
             // mockup precedent for rounded ends on horizontal bars).
@@ -465,7 +700,25 @@ export default class BarChart extends BaseWidget {
             .on("mouseleave", () => tooltip.hide());
 
         if (this._brushEnabled) {
-            this._attachBrush(inner, categorical, rows, isVertical, innerWidth, innerHeight);
+            brush = this._attachBrush(
+                inner,
+                categorical,
+                rows,
+                isVertical,
+                innerWidth,
+                innerHeight,
+                () => {
+                    if (retryRelayout) {
+                        retryRelayout = false;
+                        const scheduled = this.#relayoutBars;
+                        queueMicrotask(() => {
+                            if (this.#relayoutBars === scheduled) {
+                                this.relayout();
+                            }
+                        });
+                    }
+                },
+            );
         }
 
         return /** @type {SVGSVGElement} */ (svg.node());
@@ -483,9 +736,13 @@ export default class BarChart extends BaseWidget {
      * @param {boolean} isVertical
      * @param {number} innerWidth
      * @param {number} innerHeight
+     * @param {() => void} onSettled
      */
-    _attachBrush(inner, categorical, rows, isVertical, innerWidth, innerHeight) {
+    _attachBrush(inner, categorical, rows, isVertical, innerWidth, innerHeight, onSettled) {
         const brushAxisLength = isVertical ? innerWidth : innerHeight;
+        let extentWidth = innerWidth;
+        let dragging = false;
+        let resizing = false;
         const target = this.target;
 
         const brush = brushX().extent([
@@ -493,7 +750,23 @@ export default class BarChart extends BaseWidget {
             isVertical ? [innerWidth, innerHeight] : [innerHeight, innerWidth],
         ]);
 
+        brush.on("start.relayout", () => {
+            if (!resizing) {
+                dragging = true;
+            }
+        });
+        brush.on("end.relayout", () => {
+            if (!resizing) {
+                dragging = false;
+                onSettled();
+            }
+        });
+
         brush.on("end", (event) => {
+            if (resizing) {
+                return;
+            }
+
             if (event.selection === null) {
                 target.dispatchEvent(
                     new CustomEvent("selectionChanged", {
@@ -533,5 +806,34 @@ export default class BarChart extends BaseWidget {
         }
 
         brushLayer.call(brush);
+
+        return {
+            active: () => dragging,
+            /** @param {number} nextWidth */
+            resize: (nextWidth) => {
+                const node = brushLayer.node();
+                const selection = node === null ? null : brushSelection(node);
+                const ratio = extentWidth > 0 ? nextWidth / extentWidth : 1;
+                extentWidth = nextWidth;
+                brush.extent([
+                    [0, 0],
+                    [nextWidth, innerHeight],
+                ]);
+                resizing = true;
+
+                try {
+                    brushLayer.call(brush);
+                    if (
+                        selection !== null &&
+                        typeof selection[0] === "number" &&
+                        typeof selection[1] === "number"
+                    ) {
+                        brushLayer.call(brush.move, [selection[0] * ratio, selection[1] * ratio]);
+                    }
+                } finally {
+                    resizing = false;
+                }
+            },
+        };
     }
 }

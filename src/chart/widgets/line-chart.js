@@ -348,7 +348,16 @@ export default class LineChart extends BaseWidget {
             .range(schemeTableau10);
 
         /** @param {string} label */
-        const singleLineLabel = (label) => label.replace(/[ \t]*[\r\n]+[ \t]*/g, " ");
+        // A label without a line break is returned as is. Splitting, instead of
+        // a regex around the break, keeps a long run of blanks linear.
+        const singleLineLabel = (label) =>
+            /[\r\n]/.test(label)
+                ? label
+                      .split(/[\r\n]+/)
+                      .map((part) => part.trim())
+                      .filter((part) => part !== "")
+                      .join(" ")
+                : label;
         const tooltip = createChartTooltip();
 
         const svg = select(this.target)

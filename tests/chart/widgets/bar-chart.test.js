@@ -29,6 +29,30 @@ const SAMPLE = [
 
 const makeTarget = targetMaker("b");
 
+/**
+ * Give jsdom a text measure derived from the measured node's text.
+ *
+ * @param {(text: string) => number} measure
+ * @returns {() => void} Restores the previous state.
+ */
+function stubTextLength(measure) {
+    const previous = Object.getOwnPropertyDescriptor(SVGElement.prototype, "getComputedTextLength");
+    Object.defineProperty(SVGElement.prototype, "getComputedTextLength", {
+        configurable: true,
+        value() {
+            return measure(this.textContent ?? "");
+        },
+    });
+
+    return () => {
+        if (previous === undefined) {
+            Reflect.deleteProperty(SVGElement.prototype, "getComputedTextLength");
+        } else {
+            Object.defineProperty(SVGElement.prototype, "getComputedTextLength", previous);
+        }
+    };
+}
+
 /** @returns {SVGPathElement[]} every rendered bar <path> under #b */
 const barPaths = () => [...document.querySelectorAll("#b svg path.msc-bar-chart-bar")];
 
@@ -409,6 +433,40 @@ describe("BarChart — entry animation", () => {
     });
 });
 
+test("relayout moves the axis rule, the caption and the value labels like a fresh draw", () => {
+    stubReducedMotion();
+    const host = makeTarget("b", { width: 300 });
+    const options = { thinCategoryLabels: true, xLabel: "Century" };
+    const chart = new BarChart(host, options);
+    chart.draw(SAMPLE);
+    const geometry = () => [
+        host.querySelector(".msc-bar-chart-x-axis-rule").getAttribute("x2"),
+        host.querySelector(".msc-bar-chart-x-label").getAttribute("x"),
+        ...[...host.querySelectorAll(".msc-bar-chart-bar-value")].map((value) =>
+            value.getAttribute("x"),
+        ),
+    ];
+
+    Object.defineProperty(host, "clientWidth", { value: 600 });
+    expect(chart.relayout()).toBe(true);
+    const relaidOut = geometry();
+    chart.draw(SAMPLE);
+
+    expect(relaidOut).toEqual(geometry());
+});
+
+test("relayout leaves a chart that was removed from its host alone", () => {
+    stubReducedMotion();
+    const host = makeTarget("b", { width: 300 });
+    const chart = new BarChart(host, { thinCategoryLabels: true });
+    const svg = chart.draw(SAMPLE);
+    svg.remove();
+    Object.defineProperty(host, "clientWidth", { value: 600 });
+
+    expect(chart.relayout()).toBe(false);
+    expect(svg.getAttribute("viewBox")).toMatch(/^0 0 300 /);
+});
+
 test("relayout keeps a held entrance and its existing tween, without replaying it", () => {
     const host = makeTarget("b", { width: 300 });
     const chart = new BarChart(host, { animateOnReveal: true, thinCategoryLabels: true });
@@ -445,6 +503,33 @@ describe("BarChart — brush", () => {
         makeTarget();
         new BarChart("#b", { brush: true }).draw(SAMPLE);
         expect(document.querySelector("#b svg .msc-bar-chart-bar-brush")).not.toBeNull();
+    });
+
+    test("drops a deferred resize when the selection handler draws again", async () => {
+        stubReducedMotion();
+        const host = makeTarget("b", { width: 300 });
+        const chart = new BarChart(host, { brush: true, thinCategoryLabels: true });
+        chart.draw(SAMPLE);
+        const overlay = host.querySelector(".msc-bar-chart-bar-brush .overlay");
+        host.addEventListener("selectionChanged", () => {
+            chart.draw(SAMPLE);
+            Object.defineProperty(host, "clientWidth", { value: 700 });
+        });
+        const mouse = (target, type, x) => {
+            target.dispatchEvent(
+                new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10, view: window }),
+            );
+        };
+
+        mouse(overlay, "mousedown", 20);
+        mouse(window, "mousemove", 130);
+        Object.defineProperty(host, "clientWidth", { value: 592 });
+        expect(chart.relayout()).toBe(false);
+        mouse(window, "mouseup", 130);
+        await Promise.resolve();
+
+        // The new drawing keeps the width it was drawn at until the caller asks.
+        expect(host.querySelector("svg").getAttribute("viewBox")).toMatch(/^0 0 592 /);
     });
 
     test("defers a resize during brushing and silently scales the completed selection", async () => {
@@ -518,14 +603,7 @@ describe("BarChart — category label thinning", () => {
             [...host.querySelectorAll("g.msc-bar-chart-x-axis .tick text")].map(
                 (tick) => tick.textContent,
             );
-        const measureDescriptor = Object.getOwnPropertyDescriptor(
-            SVGElement.prototype,
-            "getComputedTextLength",
-        );
-        Object.defineProperty(SVGElement.prototype, "getComputedTextLength", {
-            configurable: true,
-            value: () => (host.clientWidth === 0 ? 0 : 75),
-        });
+        const restore = stubTextLength(() => (host.clientWidth === 0 ? 0 : 75));
 
         try {
             new BarChart(host).draw(rows);
@@ -533,7 +611,7 @@ describe("BarChart — category label thinning", () => {
 
             const chart = new BarChart(host, { thinCategoryLabels: true });
             chart.draw(rows);
-            expect(tickLabels()).toEqual(["Century 1 BCE", "Century 5 BCE", "Century 9 BCE"]);
+            expect(tickLabels()).toEqual(["Century 2 BCE", "Century 6 BCE", "Century 10 BCE"]);
             expect(barPaths().map((bar) => bar.getAttribute("aria-label"))).toEqual(
                 rows.map((row) => `${row.label}: ${row.value}`),
             );
@@ -556,7 +634,7 @@ describe("BarChart — category label thinning", () => {
             Object.defineProperty(host, "clientWidth", { value: 280 });
             expect(chart.relayout()).toBe(true);
             expect(bars[0].getAttribute("d")).toBe(firstPath);
-            expect(tickLabels()).toEqual(["Century 1 BCE", "Century 5 BCE", "Century 9 BCE"]);
+            expect(tickLabels()).toEqual(["Century 2 BCE", "Century 6 BCE", "Century 10 BCE"]);
 
             chart.draw(
                 rows.map((row) => ({ ...row, axisLabel: row.label.replace(" BCE", "\nBCE") })),
@@ -564,8 +642,8 @@ describe("BarChart — category label thinning", () => {
             const firstTick = host.querySelector(".msc-bar-chart-x-axis .tick text");
             expect(
                 [...firstTick.querySelectorAll("tspan")].map((line) => line.textContent),
-            ).toEqual(["Century 1", "BCE"]);
-            expect(firstTick.getAttribute("aria-label")).toBe("Century 1 BCE");
+            ).toEqual(["Century 2", "BCE"]);
+            expect(firstTick.getAttribute("aria-label")).toBe("Century 2 BCE");
             expect(tickLabels()).toHaveLength(3);
 
             // A hidden draw has no measurement. Recheck on reveal even if
@@ -576,22 +654,101 @@ describe("BarChart — category label thinning", () => {
             expect(tickLabels()).toHaveLength(12);
             Object.defineProperty(host, "clientWidth", { value: 600 });
             expect(chart.relayout()).toBe(true);
-            expect(tickLabels()).toHaveLength(6);
+            // The twelfth label would stick out on the right.
+            expect(tickLabels()).toHaveLength(5);
         } finally {
-            if (measureDescriptor === undefined) {
-                Reflect.deleteProperty(SVGElement.prototype, "getComputedTextLength");
-            } else {
-                Object.defineProperty(
-                    SVGElement.prototype,
-                    "getComputedTextLength",
-                    measureDescriptor,
-                );
+            restore();
+        }
+    });
+
+    test.each([
+        ["left", "Jahrhundert v. Chr.", 12],
+        ["right", "Jh.", 11],
+    ])("prints no label sticking out of the svg on the %s", (_side, suffix, count) => {
+        stubReducedMotion();
+        const host = makeTarget("b", { width: 375 });
+        const restore = stubTextLength((text) => text.length * 7);
+        const rows = Array.from({ length: count }, (_, index) => ({
+            label: `${index + 1}. ${suffix}`,
+            value: index + 1,
+        }));
+
+        try {
+            new BarChart(host, { thinCategoryLabels: true }).draw(rows);
+
+            const spans = [...host.querySelectorAll("g.msc-bar-chart-x-axis .tick")].map((tick) => {
+                const x = Number(/translate\(([^,]+),/.exec(tick.getAttribute("transform"))?.[1]);
+                const half = (tick.textContent.length * 7) / 2;
+
+                // The axis group sits at the left margin of 4.
+                return { left: 4 + x - half, right: 4 + x + half };
+            });
+
+            expect(spans.length).toBeGreaterThan(1);
+            for (const [index, span] of spans.entries()) {
+                expect(span.left).toBeGreaterThanOrEqual(0);
+                expect(span.right).toBeLessThanOrEqual(375);
+                expect(span.left - (spans[index - 1]?.right ?? -8)).toBeGreaterThanOrEqual(8);
             }
+        } finally {
+            restore();
+        }
+    });
+
+    test("thins labels that would fit a band only without the tick gap", () => {
+        stubReducedMotion();
+        const host = makeTarget("b", { width: 300 });
+        // The band step is about 69.5 and each label is 65 wide.
+        const restore = stubTextLength((text) => text.length * 5);
+        const rows = Array.from({ length: 4 }, (_, index) => ({
+            label: `Category no ${index}`,
+            value: index + 1,
+        }));
+
+        try {
+            new BarChart(host, { thinCategoryLabels: true }).draw(rows);
+            expect(host.querySelectorAll("g.msc-bar-chart-x-axis .tick")).toHaveLength(2);
+        } finally {
+            restore();
         }
     });
 });
 
 describe("BarChart — display-only axis labels", () => {
+    test("thins by the widest line of a caption, not by all lines joined", () => {
+        stubReducedMotion();
+        const host = makeTarget("b", { width: 300 });
+        // Each line is 60 wide and fits the band step of about 69.5, the joined text does not.
+        const restore = stubTextLength((text) => text.length * 6);
+        const rows = Array.from({ length: 4 }, (_, index) => ({
+            label: `Category ${index}`,
+            axisLabel: `Century ${index}a\nBefore era`,
+            value: index + 1,
+        }));
+
+        try {
+            new BarChart(host, { thinCategoryLabels: true }).draw(rows);
+            expect(host.querySelectorAll("g.msc-bar-chart-x-axis .tick")).toHaveLength(4);
+        } finally {
+            restore();
+        }
+    });
+
+    test("moves the axis rule below the second label line", () => {
+        stubReducedMotion();
+        const host = makeTarget();
+        const chart = new BarChart(host);
+        const ruleY = () =>
+            Number(host.querySelector(".msc-bar-chart-x-axis-rule").getAttribute("y1"));
+        chart.draw([{ label: "10th century BCE", value: 3 }]);
+        const singleLine = ruleY();
+
+        chart.draw([{ label: "10th century BCE", axisLabel: "10th century\nBCE", value: 3 }]);
+
+        // One extra line of 16.
+        expect(ruleY()).toBe(singleLine + 16);
+    });
+
     test("renders an explicit second line without changing the bar label or other ticks", () => {
         stubReducedMotion();
         const host = makeTarget();

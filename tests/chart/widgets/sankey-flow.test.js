@@ -93,6 +93,28 @@ describe("SankeyFlow — fixed node geometry", () => {
     });
 });
 
+describe("SankeyFlow — plain draw geometry", () => {
+    test("keeps the diagram inside the margins of the viewBox", () => {
+        makeTarget();
+        const margin = { top: 10, right: 30, bottom: 20, left: 40 };
+        new SankeyFlow("#k", { width: 640, height: 320, margin }).draw(SAMPLE);
+
+        const svg = /** @type {SVGSVGElement} */ (document.querySelector("#k svg"));
+        expect(svg.getAttribute("viewBox")).toBe("0 0 640 320");
+
+        const rects = [...svg.querySelectorAll("g.msc-sankey-flow-node > rect")].map((rect) => ({
+            left: Number(rect.getAttribute("x")),
+            right: Number(rect.getAttribute("x")) + Number(rect.getAttribute("width")),
+            top: Number(rect.getAttribute("y")),
+            bottom: Number(rect.getAttribute("y")) + Number(rect.getAttribute("height")),
+        }));
+        expect(Math.min(...rects.map((rect) => rect.left))).toBe(margin.left);
+        expect(Math.max(...rects.map((rect) => rect.right))).toBe(640 - margin.right);
+        expect(Math.min(...rects.map((rect) => rect.top))).toBe(margin.top);
+        expect(Math.max(...rects.map((rect) => rect.bottom))).toBeCloseTo(320 - margin.bottom, 6);
+    });
+});
+
 describe("SankeyFlow — reduced-motion entrance parity", () => {
     test("renders links at full stroke-opacity (not the held zero)", () => {
         stubReducedMotion();

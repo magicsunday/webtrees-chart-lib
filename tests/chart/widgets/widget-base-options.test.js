@@ -123,6 +123,13 @@ const OPTION_ROWS = [
                     fallback: "vertical",
                 },
                 { name: "brush", value: true, ok: [false], bad: FLAG_GUARD, fallback: false },
+                {
+                    name: "thinCategoryLabels",
+                    value: true,
+                    ok: [false],
+                    bad: FLAG_GUARD,
+                    fallback: false,
+                },
                 { name: "xLabel", value: "Age", ok: [""], bad: TEXT_GUARD, fallback: "" },
                 { name: "yLabel", value: "Count", ok: [""], bad: TEXT_GUARD, fallback: "" },
             ],

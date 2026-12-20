@@ -41,6 +41,34 @@ const BAR_PADDING = 0.2;
 const ORIENTATIONS = new Set(["vertical", "horizontal"]);
 
 /**
+ * Determine a uniform tick stride from styled SVG text. The label widths and
+ * the category step share SVG coordinates, even inside a scaled viewBox.
+ *
+ * @param {SVGGElement|null} axis
+ * @param {string[]} categories
+ * @param {number} step
+ * @returns {string[]|null} Thinned ticks, or null to keep the original axis.
+ */
+function thinnedTicks(axis, categories, step) {
+    if (axis === null || step <= 0) {
+        return null;
+    }
+
+    let longest = 0;
+    for (const label of axis.querySelectorAll("text")) {
+        if (typeof label.getComputedTextLength === "function") {
+            longest = Math.max(longest, label.getComputedTextLength());
+        }
+    }
+
+    // An invisible or non-layout environment cannot supply usable widths.
+    const tickGap = 8;
+    const stride = longest > 0 ? Math.ceil((longest + tickGap) / step) : 1;
+
+    return stride > 1 ? categories.filter((_, index) => index % stride === 0) : null;
+}
+
+/**
  * Bar / histogram widget for categorical `{label, value}` rows. Renders either
  * vertical or horizontal bars; an optional d3-brush lets the consumer
  * drag-select a sub-range and react via the `selectionChanged` CustomEvent on
@@ -85,6 +113,7 @@ export default class BarChart extends BaseWidget {
      *     margin?: {top: number, right: number, bottom: number, left: number},
      *     orientation?: "vertical" | "horizontal",
      *     brush?: boolean,
+     *     thinCategoryLabels?: boolean,
      *     xLabel?: string,
      *     yLabel?: string,
      *     emptyMessage?: string,
@@ -101,6 +130,7 @@ export default class BarChart extends BaseWidget {
         // the convenient bulk-init path and `widget.field = …` works afterwards.
         this.orientation = this.options.orientation;
         this.brush = this.options.brush;
+        this.thinCategoryLabels = this.options.thinCategoryLabels;
         this.xLabel = this.options.xLabel;
         this.yLabel = this.options.yLabel;
     }
@@ -143,6 +173,23 @@ export default class BarChart extends BaseWidget {
      */
     set brush(value) {
         this._brushEnabled = typeof value === "boolean" ? value : DEFAULT_OPTIONS.brush;
+    }
+
+    /**
+     * Thin overlapping labels on the horizontal category axis, without changing
+     * the underlying bars. This is opt-in to preserve existing axes.
+     *
+     * @returns {boolean}
+     */
+    get thinCategoryLabels() {
+        return this._thinCategoryLabels === true;
+    }
+
+    /**
+     * @param {boolean|undefined} value Enable thinning for vertical charts.
+     */
+    set thinCategoryLabels(value) {
+        this._thinCategoryLabels = value === true;
     }
 
     /**
@@ -268,9 +315,20 @@ export default class BarChart extends BaseWidget {
             .append("g")
             .attr("class", isVertical ? "msc-bar-chart-x-axis" : "msc-bar-chart-y-axis")
             .attr("transform", isVertical ? `translate(0, ${innerHeight})` : "translate(0, 0)")
-            .call(categoryAxis)
-            .call(stripAxisDomainPath)
-            .call(stripAxisTickLines);
+            .call(categoryAxis);
+
+        if (isVertical && this.thinCategoryLabels) {
+            const ticks = thinnedTicks(
+                categoryAxisGroup.node(),
+                categorical.domain(),
+                categorical.step(),
+            );
+            if (ticks !== null) {
+                categoryAxisGroup.call(categoryAxis.tickValues(ticks));
+            }
+        }
+
+        categoryAxisGroup.call(stripAxisDomainPath).call(stripAxisTickLines);
 
         // Editorial layout: the only visible axis chrome is a
         // single faint horizontal rule rendered *below* the tick

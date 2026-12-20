@@ -444,3 +444,52 @@ describe("BarChart — axis chrome", () => {
         expect(axis.querySelectorAll(".tick text").length).toBeGreaterThan(0);
     });
 });
+
+describe("BarChart — category label thinning", () => {
+    test("thins vertical ticks on a narrow draw without dropping bars or labels from interactions", () => {
+        stubReducedMotion();
+        const host = makeTarget("b", { width: 280 });
+        const rows = Array.from({ length: 12 }, (_, index) => ({
+            label: `Century ${index + 1} BCE`,
+            value: index + 1,
+        }));
+        const tickLabels = () =>
+            [...host.querySelectorAll("g.msc-bar-chart-x-axis .tick text")].map(
+                (tick) => tick.textContent,
+            );
+        const measureDescriptor = Object.getOwnPropertyDescriptor(
+            SVGElement.prototype,
+            "getComputedTextLength",
+        );
+        Object.defineProperty(SVGElement.prototype, "getComputedTextLength", {
+            configurable: true,
+            value: () => 75,
+        });
+
+        try {
+            new BarChart(host).draw(rows);
+            expect(tickLabels()).toEqual(rows.map((row) => row.label));
+
+            const chart = new BarChart(host, { thinCategoryLabels: true });
+            chart.draw(rows);
+            expect(tickLabels()).toEqual(["Century 1 BCE", "Century 5 BCE", "Century 9 BCE"]);
+            expect(barPaths().map((bar) => bar.getAttribute("aria-label"))).toEqual(
+                rows.map((row) => `${row.label}: ${row.value}`),
+            );
+
+            Object.defineProperty(host, "clientWidth", { value: 1200 });
+            chart.draw(rows);
+            expect(tickLabels()).toEqual(rows.map((row) => row.label));
+        } finally {
+            if (measureDescriptor === undefined) {
+                Reflect.deleteProperty(SVGElement.prototype, "getComputedTextLength");
+            } else {
+                Object.defineProperty(
+                    SVGElement.prototype,
+                    "getComputedTextLength",
+                    measureDescriptor,
+                );
+            }
+        }
+    });
+});

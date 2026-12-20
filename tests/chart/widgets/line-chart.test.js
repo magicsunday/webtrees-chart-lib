@@ -461,6 +461,37 @@ describe("LineChart — explicit multiline category labels", () => {
     });
 });
 
+describe("LineChart — multiline tick geometry", () => {
+    test("keeps the first line on the single-line baseline and moves the caption down", () => {
+        makeTarget();
+        const chart = new LineChart("#l", { xLabel: "Year" });
+        const series = [{ name: "Births", values: [12, 18] }];
+        const captionOffset = () => {
+            const axis = document.querySelector("#l .msc-line-chart-x-axis");
+            const axisY = Number(/,\s*([\d.]+)\)/.exec(axis?.getAttribute("transform") ?? "")?.[1]);
+            return (
+                Number(document.querySelector("#l .msc-line-chart-x-label")?.getAttribute("y")) -
+                axisY
+            );
+        };
+
+        chart.draw({ categories: ["21st", "20th"], series });
+        const singleLineOffset = captionOffset();
+
+        chart.draw({ categories: ["21st century\nBCE", "20th"], series });
+
+        const tick = document.querySelector("#l .msc-line-chart-x-axis .tick text");
+        const lines = [...(tick?.querySelectorAll("tspan") ?? [])];
+        expect(lines.map((line) => line.getAttribute("x"))).toEqual(["0", "0"]);
+        // The first tspan replaces the text's own dy, so it has to repeat d3's offset.
+        expect(lines[0]?.getAttribute("dy")).toBe(tick?.getAttribute("dy"));
+        const secondLineDy = Number(lines[1]?.getAttribute("dy"));
+        expect(secondLineDy).toBeGreaterThan(0);
+        expect(captionOffset() - singleLineOffset).toBe(secondLineDy);
+        expect(tick?.getAttribute("aria-label")).toBe("21st century BCE");
+    });
+});
+
 describe("LineChart — axis captions", () => {
     test("xLabel option renders a centred caption below the x-axis", () => {
         // The caption sits in its own band below the tick labels —

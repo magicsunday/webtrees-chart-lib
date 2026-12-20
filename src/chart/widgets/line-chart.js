@@ -37,6 +37,34 @@ const DEFAULT_OPTIONS = {
 };
 
 /**
+ * Split a label at its line breaks into trimmed, non-empty lines. Splitting,
+ * instead of a regex around the break, keeps a long run of blanks linear.
+ *
+ * @param {string} label
+ *
+ * @returns {string[]}
+ */
+const labelLines = (label) =>
+    label
+        .split(/[\r\n]+/)
+        .map((part) => part.trim())
+        .filter((part) => part !== "");
+
+/**
+ * The label on one line. A label without a line break is returned as is.
+ *
+ * @param {string} label
+ *
+ * @returns {string}
+ */
+const singleLineLabel = (label) => (/[\r\n]/.test(label) ? labelLines(label).join(" ") : label);
+
+/**
+ * Distance in px between the baselines of stacked tick lines.
+ */
+const TICK_LINE_HEIGHT = 14;
+
+/**
  * Line chart over a categorical x-axis. Payload mirrors the {@see StackedBar}
  * shape one level deep — same `{categories, series}` top-level keys — but per
  * series LineChart reads `series[i].values: Array<number|null>` where StackedBar reads
@@ -264,6 +292,10 @@ export default class LineChart extends BaseWidget {
      *   - `axisLabels` optionally overrides visible tick captions by category
      *     (including explicit newlines). Missing or empty overrides use the
      *     category itself. This does not change point names or tooltips.
+     *   - A category or caption with several non-blank lines stacks a visible
+     *     tick over them and grows the bottom margin by the tallest one. Point
+     *     accessibility labels and the default tooltip header show it on one
+     *     line.
      *   - `series[i].values[j]` is the y value of series `i` at
      *     category `j` — the array length must match the
      *     categories list (missing trailing entries are treated
@@ -299,14 +331,18 @@ export default class LineChart extends BaseWidget {
         /** @type {Map<string, string[]>} */
         const tickLines = new Map();
         for (const [index, label] of x.domain().entries()) {
+            if (index % xLabelEvery !== 0) {
+                continue;
+            }
+
             const text = tickLabel(label);
-            if (index % xLabelEvery === 0 && /[\r\n]/.test(text)) {
-                tickLines.set(label, text.split(/\r\n?|\n/));
+            const lines = /[\r\n]/.test(text) ? labelLines(text) : [];
+            if (lines.length > 1) {
+                tickLines.set(label, lines);
             }
         }
-        const tickLineHeight = 14;
         const extraTickHeight =
-            (max(tickLines.values(), (lines) => lines.length - 1) ?? 0) * tickLineHeight;
+            (max(tickLines.values(), (lines) => lines.length - 1) ?? 0) * TICK_LINE_HEIGHT;
 
         // Multi-series renders a legend strip under the x-axis;
         // give it its own band by widening the bottom margin so
@@ -328,6 +364,8 @@ export default class LineChart extends BaseWidget {
                 (this._xLabel === "" ? 0 : xLabelBandHeight),
         };
         const resolvedHeight = this._resolveHeight(DEFAULT_OPTIONS.height);
+        // A fixed height smaller than the grown margins would leave no plot
+        // area, so the height grows to keep at least one pixel of it.
         const height =
             extraTickHeight === 0
                 ? resolvedHeight
@@ -347,17 +385,6 @@ export default class LineChart extends BaseWidget {
             .domain(series.map((s) => s.name))
             .range(schemeTableau10);
 
-        /** @param {string} label */
-        // A label without a line break is returned as is. Splitting, instead of
-        // a regex around the break, keeps a long run of blanks linear.
-        const singleLineLabel = (label) =>
-            /[\r\n]/.test(label)
-                ? label
-                      .split(/[\r\n]+/)
-                      .map((part) => part.trim())
-                      .filter((part) => part !== "")
-                      .join(" ")
-                : label;
         const tooltip = createChartTooltip();
 
         const svg = select(this.target)
@@ -399,7 +426,7 @@ export default class LineChart extends BaseWidget {
                     .attr("x", 0)
                     // The first tspan's dy replaces the text's own, so it repeats
                     // the baseline offset of d3-axis.
-                    .attr("dy", (_, index) => (index === 0 ? "0.71em" : tickLineHeight))
+                    .attr("dy", (_, index) => (index === 0 ? "0.71em" : TICK_LINE_HEIGHT))
                     .text((line) => line);
             });
         }

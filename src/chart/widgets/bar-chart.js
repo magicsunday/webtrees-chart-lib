@@ -144,8 +144,9 @@ function thinnedTicks(axis, categorical, offset, svgWidth) {
     const widths = [...axis.querySelectorAll("text")].map(tickWidth);
     const longest = max(widths) ?? 0;
 
-    // An invisible or non-layout environment cannot supply usable widths.
     const tickGap = 8;
+    // An invisible or non-layout environment cannot supply usable widths, so
+    // there is no label to thin out.
     const stride = longest > 0 ? Math.ceil((longest + tickGap) / step) : 1;
     if (stride <= 1) {
         return null;
@@ -445,6 +446,8 @@ export default class BarChart extends BaseWidget {
                     width,
                 );
                 if (ticks !== null) {
+                    // Redrawing the axis creates fresh tick texts, so the display
+                    // labels are applied to them again.
                     categoryAxisGroup.call(categoryAxis.tickValues(ticks));
                     renderDisplayLabels(categoryAxisGroup.node(), displayLabels);
                 }
@@ -520,6 +523,7 @@ export default class BarChart extends BaseWidget {
             .attr("tabindex", "0")
             .attr("aria-label", (row) => `${row.label}: ${row.value.toLocaleString()}`);
 
+        // Set when a relayout was refused during a drag, so it runs once the drag ends.
         let retryRelayout = false;
         /** @type {ReturnType<BarChart["_attachBrush"]>|undefined} */
         let brush;
@@ -736,7 +740,11 @@ export default class BarChart extends BaseWidget {
      * @param {boolean} isVertical
      * @param {number} innerWidth
      * @param {number} innerHeight
-     * @param {() => void} onSettled
+     * @param {() => void} onSettled Called when a drag of the user ends.
+     *
+     * @returns {{active: () => boolean, resize: (nextWidth: number) => void}} A handle that
+     *   tells whether a drag is running and rescales the brush and its selection to a new
+     *   width without emitting `selectionChanged`.
      */
     _attachBrush(inner, categorical, rows, isVertical, innerWidth, innerHeight, onSettled) {
         const brushAxisLength = isVertical ? innerWidth : innerHeight;

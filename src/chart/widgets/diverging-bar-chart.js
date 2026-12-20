@@ -777,7 +777,13 @@ export default class DivergingBarChart extends BaseWidget {
         this._runEntry((doAnimate) => applyBoth(doAnimate, 900));
     }
 
-    /** @private */
+    /**
+     * Mirror the active group on the picker buttons and keep the pressed one inside
+     * the picker when it scrolls. A picker without layout (a draw into a hidden or
+     * detached host) reports no overflow, so it is not scrolled until a later switch.
+     *
+     * @private
+     */
     _syncPicker() {
         const picker = this._picker;
         const element = picker?.node();

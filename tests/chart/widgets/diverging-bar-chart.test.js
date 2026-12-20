@@ -378,7 +378,8 @@ describe("DivergingBarChart — rendering", () => {
 });
 
 describe("DivergingBarChart — picker interaction", () => {
-    test.each([100, 160])("reveals the pressed button inside a picker of width %i", (width) => {
+    // 100 is narrower than the 160 px of buttons and scrolls, 160 fits and stays put.
+    test.each([100, 160])("keeps the pressed button visible in a picker of width %i", (width) => {
         const host = makeTarget();
         let scrollLeft = 0;
         const scrolls = [];

@@ -423,6 +423,9 @@ describe("DivergingBarChart — picker interaction", () => {
         expect(latest.getAttribute("aria-pressed")).toBe("false");
         expect([...picker().querySelectorAll("button")]).toEqual([earlier, latest]);
         expect(scrollLeft).toBe(0);
+        // A button that is already fully visible must not move the picker.
+        earlier.click();
+        expect(scrollLeft).toBe(0);
         expect(scrolls).toEqual(
             width < 160
                 ? [

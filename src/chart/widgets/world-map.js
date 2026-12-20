@@ -87,7 +87,9 @@ export default class WorldMap extends BaseWidget {
     /**
      * The localized caption of the colour scale legend. An empty string shows no
      * legend, and so does a draw that colours no country. The legend states raw
-     * counts, and its height counts against the widget's height.
+     * counts, and its height counts against the widget's height. A host that
+     * has no layout when it is drawn into (hidden or detached) cannot measure
+     * the legend, so the widget then grows by the legend's height.
      *
      * @returns {string}
      */

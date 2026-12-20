@@ -2,9 +2,11 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 
 import BoxPlot from "src/chart/widgets/box-plot.js";
 import { targetMaker } from "../../support/make-target.js";
+import { stubReducedMotion } from "../../support/match-media.js";
 
 afterEach(() => {
     document.body.innerHTML = "";
+    window.matchMedia = undefined;
 });
 
 const SAMPLE = [
@@ -338,5 +340,54 @@ describe("BoxPlot — axis chrome", () => {
             expect(axis.querySelector("path.domain")).toBeNull();
             expect(axis.querySelectorAll(".tick line").length).toBeGreaterThan(0);
         }
+    });
+});
+
+describe("BoxPlot — opt-in entrance", () => {
+    const data = [{ category: "1900s", values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 100] }];
+
+    test.each([
+        { orientation: "vertical", axis: "y", size: "height" },
+        { orientation: "horizontal", axis: "x", size: "width" },
+    ])(
+        "holds the $orientation box and whiskers at the median until reveal",
+        ({ orientation, axis, size }) => {
+            const host = makeTarget();
+            const widget = new BoxPlot(host, {
+                orientation,
+                animateEntry: true,
+                animateOnReveal: true,
+            });
+            const svg = widget.draw(data);
+            const box = svg.querySelector(".msc-box-plot-box");
+            const whisker = svg.querySelector(".msc-box-plot-whisker");
+            const median = svg.querySelector(".msc-box-plot-median-value");
+            const outlier = svg.querySelector(".msc-box-plot-outlier");
+            const hit = svg.querySelector(".msc-box-plot-hover-target");
+
+            expect(box.getAttribute(size)).toBe("0");
+            expect(box.getAttribute(axis)).toBe(median.getAttribute(axis));
+            expect(whisker.getAttribute(`${axis}1`)).toBe(median.getAttribute(axis));
+            expect(whisker.getAttribute(`${axis}2`)).toBe(median.getAttribute(axis));
+            expect(outlier.getAttribute("r")).toBe("0");
+            expect(hit.getAttribute("aria-label")).toContain("1900s: Median 5.5");
+
+            widget.playEntry();
+            expect(host.querySelector("svg")).toBe(svg);
+            expect(svg.querySelector(".msc-box-plot-box")).toBe(box);
+            expect(svg.querySelector(".msc-box-plot-hover-target")).toBe(hit);
+        },
+    );
+
+    test("keeps the existing rendering by default and jumps to final geometry with reduced motion", () => {
+        const host = makeTarget();
+        const initial = new BoxPlot(host, {}).draw(data);
+        const capture = (svg) => svg.querySelector(".msc-box-plot-boxes").innerHTML;
+        const expected = capture(initial);
+        expect(initial.querySelector(".msc-box-plot-outlier").getAttribute("r")).toBe("3");
+
+        stubReducedMotion();
+        const reduced = new BoxPlot(host, { animateOnReveal: true }).draw(data);
+        expect(capture(reduced)).toBe(expected);
     });
 });

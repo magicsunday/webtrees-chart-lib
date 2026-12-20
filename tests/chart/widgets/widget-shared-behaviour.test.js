@@ -205,6 +205,7 @@ const ROWS = [
     },
     {
         name: "BoxPlot",
+        heldEntry: true,
         Widget: BoxPlot,
         payload: BOX_PLOT_PAYLOAD,
         fallbackViewBox: "0 0 600 280",

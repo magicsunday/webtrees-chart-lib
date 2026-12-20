@@ -167,6 +167,10 @@ describe("Treemap — optional entry animation", () => {
 
         expect(tiles).toHaveLength(SAMPLE.items.length + 1);
         expect(tiles.map((tile) => tile.getAttribute("opacity"))).toEqual(tiles.map(() => "0"));
+        // A tile that is not visible yet must not answer the pointer either.
+        expect(tiles.map((tile) => tile.getAttribute("pointer-events"))).toEqual(
+            tiles.map(() => "none"),
+        );
         expect(enter).not.toHaveBeenCalled();
 
         widget.playEntry();

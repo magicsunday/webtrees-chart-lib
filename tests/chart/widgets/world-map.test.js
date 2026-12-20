@@ -139,6 +139,7 @@ describe("WorldMap — scale legend", () => {
 
     test("stacks map and legend in one root of its own, within the configured height", () => {
         const target = makeTarget();
+        const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
         Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
             configurable: true,
             get() {
@@ -155,7 +156,11 @@ describe("WorldMap — scale legend", () => {
             widget.draw([{ code: "DE", count: 5 }]);
             widget.draw([{ code: "DE", count: 5 }]);
         } finally {
-            Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
+            if (original === undefined) {
+                Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
+            } else {
+                Object.defineProperty(HTMLElement.prototype, "offsetHeight", original);
+            }
         }
 
         expect(target.children).toHaveLength(1);

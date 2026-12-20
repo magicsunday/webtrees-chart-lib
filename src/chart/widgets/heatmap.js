@@ -134,8 +134,8 @@ export default class Heatmap extends BaseWidget {
         // Bands are keyed by column / row INDEX, not by the label string: two
         // columns can share a label (e.g. a 3-letter month cut where fr
         // "juin"/"juillet" both become "jui"), and a scaleBand keyed on the
-        // label would collapse the duplicates onto one position. Built before
-        // the height so cellW is known — the row height derives from it below.
+        // label would collapse the duplicates onto one position. The range is
+        // set in paintGrid, so a relayout can rescale the same band.
         const xBand = scaleBand()
             .domain(cols.map((_col, i) => String(i)))
             .paddingInner(0.04);

@@ -89,7 +89,7 @@ export default class Heatmap extends BaseWidget {
 
     /**
      * Resize a visible, already drawn grid in place. The consumer owns resize
-     * scheduling; an explicit width still takes precedence over the host size.
+     * scheduling. An explicit width still takes precedence over the host size.
      * Cells, labels and any pending or running opacity transitions are reused.
      *
      * @returns {boolean} Whether the grid changed width.

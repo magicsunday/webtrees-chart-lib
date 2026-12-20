@@ -42,30 +42,48 @@ const ORIENTATIONS = new Set(["vertical", "horizontal"]);
 
 /**
  * Determine a uniform tick stride from styled SVG text. The label widths and
- * the category step share SVG coordinates, even inside a scaled viewBox.
+ * the category positions share SVG coordinates, even inside a scaled viewBox.
+ * Ticks are centred on their band, so the stride starts at the first label
+ * that fits inside the svg and labels sticking out of it are left out.
  *
  * @param {SVGGElement|null} axis
- * @param {string[]} categories
- * @param {number} step
+ * @param {import("d3-scale").ScaleBand<string>} categorical
+ * @param {number} offset Horizontal position of the axis inside the svg.
+ * @param {number} svgWidth
  * @returns {string[]|null} Thinned ticks, or null to keep the original axis.
  */
-function thinnedTicks(axis, categories, step) {
+function thinnedTicks(axis, categorical, offset, svgWidth) {
+    const categories = categorical.domain();
+    const step = categorical.step();
     if (axis === null || step <= 0) {
         return null;
     }
 
-    let longest = 0;
-    for (const label of axis.querySelectorAll("text")) {
-        if (typeof label.getComputedTextLength === "function") {
-            longest = Math.max(longest, label.getComputedTextLength());
-        }
-    }
+    const widths = [...axis.querySelectorAll("text")].map((label) =>
+        typeof label.getComputedTextLength === "function" ? label.getComputedTextLength() : 0,
+    );
+    const longest = max(widths) ?? 0;
 
     // An invisible or non-layout environment cannot supply usable widths.
     const tickGap = 8;
     const stride = longest > 0 ? Math.ceil((longest + tickGap) / step) : 1;
+    if (stride <= 1) {
+        return null;
+    }
 
-    return stride > 1 ? categories.filter((_, index) => index % stride === 0) : null;
+    const fits = categories.map((category, index) => {
+        const center = offset + (categorical(category) ?? 0) + categorical.bandwidth() / 2;
+        const half = (widths[index] ?? 0) / 2;
+
+        return center - half >= 0 && center + half <= svgWidth;
+    });
+    const anyFits = fits.includes(true);
+    // With no label narrow enough for the svg, the plain stride is all that is left.
+    const first = anyFits ? fits.indexOf(true) : 0;
+
+    return categories.filter(
+        (_, index) => index >= first && (index - first) % stride === 0 && (fits[index] || !anyFits),
+    );
 }
 
 /**
@@ -318,11 +336,7 @@ export default class BarChart extends BaseWidget {
             .call(categoryAxis);
 
         if (isVertical && this.thinCategoryLabels) {
-            const ticks = thinnedTicks(
-                categoryAxisGroup.node(),
-                categorical.domain(),
-                categorical.step(),
-            );
+            const ticks = thinnedTicks(categoryAxisGroup.node(), categorical, margin.left, width);
             if (ticks !== null) {
                 categoryAxisGroup.call(categoryAxis.tickValues(ticks));
             }

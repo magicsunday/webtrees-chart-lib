@@ -29,6 +29,30 @@ const SAMPLE = [
 
 const makeTarget = targetMaker("b");
 
+/**
+ * Give jsdom a text measure derived from the measured node's text.
+ *
+ * @param {(text: string) => number} measure
+ * @returns {() => void} Restores the previous state.
+ */
+function stubTextLength(measure) {
+    const previous = Object.getOwnPropertyDescriptor(SVGElement.prototype, "getComputedTextLength");
+    Object.defineProperty(SVGElement.prototype, "getComputedTextLength", {
+        configurable: true,
+        value() {
+            return measure(this.textContent ?? "");
+        },
+    });
+
+    return () => {
+        if (previous === undefined) {
+            Reflect.deleteProperty(SVGElement.prototype, "getComputedTextLength");
+        } else {
+            Object.defineProperty(SVGElement.prototype, "getComputedTextLength", previous);
+        }
+    };
+}
+
 /** @returns {SVGPathElement[]} every rendered bar <path> under #b */
 const barPaths = () => [...document.querySelectorAll("#b svg path.msc-bar-chart-bar")];
 
@@ -457,14 +481,7 @@ describe("BarChart — category label thinning", () => {
             [...host.querySelectorAll("g.msc-bar-chart-x-axis .tick text")].map(
                 (tick) => tick.textContent,
             );
-        const measureDescriptor = Object.getOwnPropertyDescriptor(
-            SVGElement.prototype,
-            "getComputedTextLength",
-        );
-        Object.defineProperty(SVGElement.prototype, "getComputedTextLength", {
-            configurable: true,
-            value: () => 75,
-        });
+        const restore = stubTextLength(() => 75);
 
         try {
             new BarChart(host).draw(rows);
@@ -472,7 +489,7 @@ describe("BarChart — category label thinning", () => {
 
             const chart = new BarChart(host, { thinCategoryLabels: true });
             chart.draw(rows);
-            expect(tickLabels()).toEqual(["Century 1 BCE", "Century 5 BCE", "Century 9 BCE"]);
+            expect(tickLabels()).toEqual(["Century 2 BCE", "Century 6 BCE", "Century 10 BCE"]);
             expect(barPaths().map((bar) => bar.getAttribute("aria-label"))).toEqual(
                 rows.map((row) => `${row.label}: ${row.value}`),
             );
@@ -481,15 +498,59 @@ describe("BarChart — category label thinning", () => {
             chart.draw(rows);
             expect(tickLabels()).toEqual(rows.map((row) => row.label));
         } finally {
-            if (measureDescriptor === undefined) {
-                Reflect.deleteProperty(SVGElement.prototype, "getComputedTextLength");
-            } else {
-                Object.defineProperty(
-                    SVGElement.prototype,
-                    "getComputedTextLength",
-                    measureDescriptor,
-                );
+            restore();
+        }
+    });
+
+    test.each([
+        ["left", "Jahrhundert v. Chr.", 12],
+        ["right", "Jh.", 11],
+    ])("prints no label sticking out of the svg on the %s", (_side, suffix, count) => {
+        stubReducedMotion();
+        const host = makeTarget("b", { width: 375 });
+        const restore = stubTextLength((text) => text.length * 7);
+        const rows = Array.from({ length: count }, (_, index) => ({
+            label: `${index + 1}. ${suffix}`,
+            value: index + 1,
+        }));
+
+        try {
+            new BarChart(host, { thinCategoryLabels: true }).draw(rows);
+
+            const spans = [...host.querySelectorAll("g.msc-bar-chart-x-axis .tick")].map((tick) => {
+                const x = Number(/translate\(([^,]+),/.exec(tick.getAttribute("transform"))?.[1]);
+                const half = (tick.textContent.length * 7) / 2;
+
+                // The axis group sits at the left margin of 4.
+                return { left: 4 + x - half, right: 4 + x + half };
+            });
+
+            expect(spans.length).toBeGreaterThan(1);
+            for (const [index, span] of spans.entries()) {
+                expect(span.left).toBeGreaterThanOrEqual(0);
+                expect(span.right).toBeLessThanOrEqual(375);
+                expect(span.left - (spans[index - 1]?.right ?? -8)).toBeGreaterThanOrEqual(8);
             }
+        } finally {
+            restore();
+        }
+    });
+
+    test("thins labels that would fit a band only without the tick gap", () => {
+        stubReducedMotion();
+        const host = makeTarget("b", { width: 300 });
+        // The band step is about 69.5 and each label is 65 wide.
+        const restore = stubTextLength((text) => text.length * 5);
+        const rows = Array.from({ length: 4 }, (_, index) => ({
+            label: `Category no ${index}`,
+            value: index + 1,
+        }));
+
+        try {
+            new BarChart(host, { thinCategoryLabels: true }).draw(rows);
+            expect(host.querySelectorAll("g.msc-bar-chart-x-axis .tick")).toHaveLength(2);
+        } finally {
+            restore();
         }
     });
 });

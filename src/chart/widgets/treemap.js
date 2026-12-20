@@ -55,6 +55,7 @@ export default class Treemap extends BaseWidget {
      *     accent?: string,
      *     valueLabel?: string,
      *     restLabel?: string,
+     *     animateOnReveal?: boolean,
      *     ariaLabel?: string,
      *     emptyMessage?: string
      * }} [options]
@@ -164,6 +165,17 @@ export default class Treemap extends BaseWidget {
             .on("mouseleave", () => tooltip.hide());
 
         this._renderLabels(leaf, largest, total);
+
+        // Keep the laid-out geometry and labels together during the fade. A
+        // normal draw remains immediate; only reveal consumers hold a frame.
+        if (this.options.animateOnReveal === true) {
+            leaf.attr("opacity", 0).attr("pointer-events", "none");
+            this._runEntry((animate) => {
+                this._enter(leaf, animate, "treemap-reveal", 550)
+                    .attr("opacity", 1)
+                    .attr("pointer-events", null);
+            });
+        }
 
         return /** @type {HTMLDivElement} */ (wrapper.node());
     }

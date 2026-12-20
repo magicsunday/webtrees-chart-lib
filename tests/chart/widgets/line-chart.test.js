@@ -204,6 +204,28 @@ describe("LineChart — redraw + edge cases", () => {
         ).map((c) => c.getAttribute("aria-label"));
         expect(points).toEqual(["a: 1", "b: 2", "c: 0", "d: 0"]);
     });
+
+    test("invalid values render at zero without turning a null gap into a point", () => {
+        stubReducedMotion();
+        makeTarget();
+        new LineChart("#l", {}).draw({
+            categories: ["valid", "negative", "infinite", "not a number", "suppressed"],
+            series: [{ name: "Synthetic rate", values: [10, -2, Infinity, NaN, null] }],
+        });
+
+        const points = [...document.querySelectorAll("#l .msc-line-chart-point")];
+        expect(points.map((point) => point.getAttribute("aria-label"))).toEqual([
+            "valid: 10",
+            "negative: 0",
+            "infinite: 0",
+            "not a number: 0",
+        ]);
+
+        const y = points.map((point) => Number(point.getAttribute("cy")));
+        expect(y.every(Number.isFinite)).toBe(true);
+        expect(y[0]).toBeLessThan(y[1]);
+        expect(y.slice(2)).toEqual([y[1], y[1]]);
+    });
 });
 
 describe("LineChart — multiSeriesArea opt-in", () => {

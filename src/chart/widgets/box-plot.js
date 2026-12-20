@@ -83,6 +83,7 @@ export default class BoxPlot extends BaseWidget {
      *     width?: number,
      *     margin?: {top: number, right: number, bottom: number, left: number},
      *     orientation?: "vertical" | "horizontal",
+     *     animateOnReveal?: boolean,
      *     emptyMessage?: string,
      *     ariaLabel?: string
      * }} [options]
@@ -508,7 +509,67 @@ export default class BoxPlot extends BaseWidget {
             .on("mousemove", (event) => tooltip.move(event))
             .on("mouseleave", () => tooltip.hide());
 
+        if (this.options.animateOnReveal === true) {
+            this.#animatePlot(boxes, linear, isVertical, centreLine, boxThickness);
+        }
+
         return /** @type {SVGSVGElement} */ (svg.node());
+    }
+
+    /**
+     * @template {{median: number, q1: number, q3: number, whiskerLow: number, whiskerHigh: number}} Cohort
+     * @template {import("d3-selection").BaseType} Parent
+     * @template ParentDatum
+     * @param {import("d3-selection").Selection<SVGGElement, Cohort, Parent, ParentDatum>} boxes
+     * @param {import("d3-scale").ScaleLinear<number, number>} linear
+     * @param {boolean} isVertical
+     * @param {number} centreLine
+     * @param {number} boxThickness
+     */
+    #animatePlot(boxes, linear, isVertical, centreLine, boxThickness) {
+        const axis = isVertical ? "y" : "x";
+        const size = isVertical ? "height" : "width";
+        const cross = isVertical ? "x" : "y";
+        const from = `${axis}1`;
+        const to = `${axis}2`;
+        const interquartile = boxes.select("rect.msc-box-plot-box");
+        const whisker = boxes.select("line.msc-box-plot-whisker");
+        const caps = [
+            boxes.select("line.msc-box-plot-whisker-cap--low"),
+            boxes.select("line.msc-box-plot-whisker-cap--high"),
+        ];
+        const outliers = boxes.selectAll("circle.msc-box-plot-outlier");
+
+        interquartile.attr(axis, (row) => linear(row.median)).attr(size, 0);
+        whisker.attr(from, (row) => linear(row.median)).attr(to, (row) => linear(row.median));
+        for (const cap of caps) {
+            cap.attr(from, (row) => linear(row.median))
+                .attr(to, (row) => linear(row.median))
+                .attr(`${cross}1`, centreLine)
+                .attr(`${cross}2`, centreLine);
+        }
+        outliers.attr("r", 0);
+
+        // The median, axes, hit targets and tooltips don't animate. Only
+        // the marks extend, so playEntry keeps the existing cohort nodes.
+        this._runEntry((animate) => {
+            this._enter(interquartile, animate, "box-plot-iqr", 300)
+                .attr(axis, (row) => linear(isVertical ? row.q3 : row.q1))
+                .attr(size, (row) => Math.max(1, Math.abs(linear(row.q3) - linear(row.q1))));
+
+            this._enter(whisker, animate, "box-plot-whisker", 260, 230)
+                .attr(from, (row) => linear(row.whiskerLow))
+                .attr(to, (row) => linear(row.whiskerHigh));
+            for (const [index, cap] of caps.entries()) {
+                this._enter(cap, animate, "box-plot-cap", 260, 230)
+                    .attr(from, (row) => linear(index === 0 ? row.whiskerLow : row.whiskerHigh))
+                    .attr(to, (row) => linear(index === 0 ? row.whiskerLow : row.whiskerHigh))
+                    .attr(`${cross}1`, centreLine - boxThickness / 4)
+                    .attr(`${cross}2`, centreLine + boxThickness / 4);
+            }
+
+            this._enter(outliers, animate, "box-plot-outlier", 180, 520).attr("r", 3);
+        });
     }
 
     /**

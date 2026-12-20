@@ -349,12 +349,11 @@ export default class DivergingBarChart extends BaseWidget {
                 .append("button")
                 .attr("type", "button")
                 .attr("class", "msc-diverging-bar-chart-group")
-                .attr("aria-pressed", (_d, i) => (i === this._activeGroup ? "true" : "false"))
                 .text((group) => this.groupLabel(group))
                 .on("click", (_event, group) => {
                     this._activeGroup = model.groups.indexOf(group);
-                    this._syncPicker();
                     this._drawBars(true);
+                    this._syncPicker();
                 });
         } else {
             this._picker = null;
@@ -366,6 +365,7 @@ export default class DivergingBarChart extends BaseWidget {
 
         this._chart = root.append("div").attr("class", "msc-diverging-bar-chart-plot");
         this._drawBars(false);
+        this._syncPicker();
 
         return /** @type {HTMLDivElement} */ (root.node());
     }
@@ -779,10 +779,37 @@ export default class DivergingBarChart extends BaseWidget {
 
     /** @private */
     _syncPicker() {
-        // Only the picker's own buttons call this, so the picker exists.
-        /** @type {NonNullable<typeof this._picker>} */ (this._picker)
+        const picker = this._picker;
+        const element = picker?.node();
+
+        if (!picker || !element) {
+            return;
+        }
+
+        picker
             .selectAll("button.msc-diverging-bar-chart-group")
             .attr("aria-pressed", (_d, i) => (i === this._activeGroup ? "true" : "false"));
+
+        if (element.scrollWidth <= element.clientWidth) {
+            return;
+        }
+
+        const active = element.querySelector('button[aria-pressed="true"]');
+
+        if (!active) {
+            return;
+        }
+
+        // Compare physical edges in the same coordinate system, including in
+        // RTL. Unlike scrollIntoView, this can only scroll the picker itself.
+        const left = element.getBoundingClientRect().left + element.clientLeft;
+        const right = left + element.clientWidth;
+        const bounds = active.getBoundingClientRect();
+        const offset = bounds.left < left ? bounds.left - left : Math.max(0, bounds.right - right);
+
+        if (offset !== 0) {
+            element.scrollBy({ left: offset, behavior: "instant" });
+        }
     }
 }
 

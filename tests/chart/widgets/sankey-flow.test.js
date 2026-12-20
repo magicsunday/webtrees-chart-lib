@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 
 import SankeyFlow from "src/chart/widgets/sankey-flow.js";
 import { targetMaker } from "../../support/make-target.js";
-import { stubReducedMotion } from "../../support/match-media.js";
+import { stubMotionAllowed, stubReducedMotion } from "../../support/match-media.js";
+import { until } from "../../support/wait.js";
 
 afterEach(() => {
     document.body.innerHTML = "";
@@ -22,6 +23,26 @@ const SAMPLE = {
 };
 
 const makeTarget = targetMaker("k");
+
+/**
+ * @param {Element} svg
+ *
+ * @returns {Array<Array<string|null>>} Every width-dependent attribute of the diagram.
+ */
+const geometry = (svg) => [
+    [svg.getAttribute("viewBox")],
+    ...[...svg.querySelectorAll("path, rect, text")].map((mark) =>
+        ["d", "x", "y", "width", "height", "text-anchor"].map((name) => mark.getAttribute(name)),
+    ),
+];
+
+/**
+ * @param {Element} element
+ * @param {number}  width
+ */
+const resize = (element, width) => {
+    Object.defineProperty(element, "clientWidth", { configurable: true, value: width });
+};
 
 describe("SankeyFlow — rendering", () => {
     test("renders one path.msc-sankey-flow-link per link", () => {
@@ -152,5 +173,74 @@ describe("SankeyFlow — explicit relayout", () => {
         expect(widget.relayout()).toBe(false);
         expect(host.querySelector(".chart-empty-state")).not.toBeNull();
         expect(svg.getAttribute("viewBox")).toBe("0 0 480 360");
+    });
+});
+
+describe("SankeyFlow — relayout guards and repaint", () => {
+    test("repaints links, nodes and labels as a fresh draw at the new width would", () => {
+        stubReducedMotion();
+        const expected = geometry(
+            new SankeyFlow(makeTarget("k", { width: 420, height: 360 }), {}).draw(SAMPLE),
+        );
+
+        const host = makeTarget("k", { width: 800, height: 360 });
+        const widget = new SankeyFlow(host, {});
+        const svg = widget.draw(SAMPLE);
+        const marks = [...svg.querySelectorAll("path, rect, text")];
+
+        resize(host, 420);
+        expect(widget.relayout()).toBe(true);
+
+        expect(geometry(svg)).toEqual(expected);
+        const after = [...svg.querySelectorAll("path, rect, text")];
+        expect(after).toHaveLength(marks.length);
+        expect(after.every((mark, index) => mark === marks[index])).toBe(true);
+    });
+
+    test("keeps a pending entrance held and playable", async () => {
+        stubMotionAllowed();
+        const host = makeTarget("k", { width: 800, height: 360 });
+        const widget = new SankeyFlow(host, { animateOnReveal: true });
+        const svg = widget.draw(SAMPLE);
+        const link = svg.querySelector("path");
+        const rect = svg.querySelector("rect");
+        const label = svg.querySelector("text");
+
+        resize(host, 420);
+        expect(widget.relayout()).toBe(true);
+        expect(link.getAttribute("stroke-width")).toBe("0");
+        expect(rect.getAttribute("opacity")).toBe("0");
+        expect(label.getAttribute("opacity")).toBe("0");
+
+        widget.playEntry();
+        await until(() => label.getAttribute("opacity") === "1");
+        expect(link.getAttribute("stroke-opacity")).toBe("0.45");
+        expect(rect.getAttribute("opacity")).toBe("0.9");
+    });
+
+    test("floors a narrow host at the minimum diagram width", () => {
+        const host = makeTarget("k", { width: 800, height: 360 });
+        const widget = new SankeyFlow(host, {});
+        const svg = widget.draw(SAMPLE);
+
+        resize(host, 200);
+        expect(widget.relayout()).toBe(true);
+        expect(svg.getAttribute("viewBox")).toBe("0 0 360 360");
+    });
+
+    test.each([
+        ["detached", (host) => host.remove(), 420],
+        ["hidden", () => {}, 0],
+    ])("leaves a %s diagram untouched", (_state, hide, width) => {
+        const host = makeTarget("k", { width: 800, height: 360 });
+        const widget = new SankeyFlow(host, {});
+        const svg = widget.draw(SAMPLE);
+        const before = geometry(svg);
+
+        hide(host);
+        resize(host, width);
+
+        expect(widget.relayout()).toBe(false);
+        expect(geometry(svg)).toEqual(before);
     });
 });

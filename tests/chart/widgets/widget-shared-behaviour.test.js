@@ -356,6 +356,7 @@ const ROWS = [
     },
     {
         name: "Treemap",
+        heldEntry: true,
         Widget: Treemap,
         payload: TREEMAP_PAYLOAD,
         fallbackViewBox: "0 0 720 360",

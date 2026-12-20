@@ -248,13 +248,17 @@ export default class WorldMap extends BaseWidget {
         );
         const path = geoPath(projection);
 
-        const svg = select(root)
-            .insert("svg", ":first-child")
+        // Without a legend the svg is appended to the host as before. Inside the
+        // frame it goes in front of the legend and is a block, so no baseline
+        // gap opens between the two.
+        const framed = root !== this.target;
+        const svgParent = select(root);
+        const svg = (framed ? svgParent.insert("svg", ":first-child") : svgParent.append("svg"))
             .attr("class", "msc-world-map")
             .attr("width", width)
             .attr("height", mapHeight)
             .attr("viewBox", `0 0 ${width} ${mapHeight}`)
-            .attr("style", "display: block; max-width: 100%; height: auto;");
+            .attr("style", `${framed ? "display: block; " : ""}max-width: 100%; height: auto;`);
 
         const countries = svg
             .append("g")

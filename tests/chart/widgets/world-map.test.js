@@ -242,9 +242,32 @@ describe("WorldMap — scale legend", () => {
 
     test("keeps the existing rendering unchanged unless a legend is requested", () => {
         const target = makeTarget();
+        const sibling = document.createElement("div");
+        target.append(sibling);
         new WorldMap(target, { geojson: FAKE_GEO }).draw([{ code: "DE", count: 5 }]);
+
         expect(target.querySelector(".msc-world-map-legend")).toBeNull();
-        expect(target.querySelector("svg.msc-world-map")).not.toBeNull();
+        expect(target.querySelector(".msc-world-map-frame")).toBeNull();
+        expect(target.lastElementChild).toBe(target.querySelector(":scope > svg.msc-world-map"));
+        expect(target.firstElementChild).toBe(sibling);
+        expect(target.lastElementChild.getAttribute("style")).toBe(
+            "max-width: 100%; height: auto;",
+        );
+    });
+
+    test("states the scale endpoints of a draw with equal counts", () => {
+        const target = makeTarget();
+        const widget = new WorldMap(target, { geojson: FAKE_GEO, legendLabel: "Records" });
+        widget.draw([{ code: "DE", count: 5 }]);
+
+        const legend = target.querySelector(".msc-world-map-legend");
+        const swatches = Array.from(
+            legend.querySelectorAll("span"),
+            (swatch) => swatch.style.backgroundColor,
+        );
+        expect(legend.firstElementChild.textContent).toBe("Records: 0–5");
+        expect(swatches[0]).not.toBe(swatches[4]);
+        expect(swatches[4]).toBe(target.querySelector("path[data-iso='DE']").style.fill);
     });
 });
 

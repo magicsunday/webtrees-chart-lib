@@ -26,6 +26,7 @@ import NameBubbles from "src/chart/widgets/name-bubbles.js";
 import NameTimeline from "src/chart/widgets/name-timeline.js";
 import NetworkGraph from "src/chart/widgets/network-graph.js";
 import SankeyFlow from "src/chart/widgets/sankey-flow.js";
+import SequenceChain from "src/chart/widgets/sequence-chain.js";
 import StackedBar from "src/chart/widgets/stacked-bar.js";
 import StreamGraph from "src/chart/widgets/stream-graph.js";
 import Treemap from "src/chart/widgets/treemap.js";
@@ -332,6 +333,12 @@ const ROWS = [
                 { source: 1, target: 0, value: 1 },
             ],
         },
+    },
+    {
+        name: "SequenceChain",
+        heldEntry: true,
+        Widget: SequenceChain,
+        payload: { items: [{ label: "Alpha" }, { label: "Beta" }] },
     },
     {
         name: "StackedBar",

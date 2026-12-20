@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, test } from "@jest/globals";
+import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
 import SequenceChain from "src/chart/widgets/sequence-chain.js";
 import { targetMaker } from "../../support/make-target.js";
+import { stubMotionAllowed, stubReducedMotion } from "../../support/match-media.js";
 
 afterEach(() => {
     document.body.innerHTML = "";
+    window.matchMedia = undefined;
 });
 
 const makeTarget = targetMaker("t");
@@ -334,5 +336,44 @@ describe("SequenceChain — scroll edge-fade flags", () => {
         scroll.dispatchEvent(new Event("scroll"));
         expect(scroll.getAttribute("data-start")).toBe("1");
         expect(scroll.hasAttribute("data-end")).toBe(false);
+    });
+});
+
+describe("SequenceChain — optional reveal", () => {
+    test("reveals decorative connectors in place without moving focus or changing the links", async () => {
+        stubMotionAllowed();
+        makeTarget();
+        const widget = new SequenceChain("#t", { animateOnReveal: true });
+        const enter = jest.spyOn(widget, "_enter");
+        const root = widget.draw({ items: sample(2) });
+        const ring = root.querySelector("svg.msc-sequence-chain-ring");
+        const beads = Array.from(root.querySelectorAll("a.msc-sequence-chain-bead"));
+
+        expect(ring.style.opacity).toBe("0");
+        expect(enter).not.toHaveBeenCalled();
+        beads[0].focus();
+        expect(document.activeElement).toBe(beads[0]);
+
+        widget.playEntry();
+        await enter.mock.results[0].value.end();
+
+        expect(root.querySelector("svg.msc-sequence-chain-ring")).toBe(ring);
+        expect(ring.style.opacity).toBe("");
+        expect(document.activeElement).toBe(beads[0]);
+        expect(
+            Array.from(root.querySelectorAll("a.msc-sequence-chain-bead"), (bead) => bead.hash),
+        ).toEqual(["#/item/0", "#/item/1"]);
+    });
+
+    test("shows the connectors immediately under reduced motion even when reveal is requested", () => {
+        stubReducedMotion();
+        makeTarget();
+        const widget = new SequenceChain("#t", { animateOnReveal: true });
+        const root = widget.draw({ items: sample(2) });
+        const ring = root.querySelector("svg.msc-sequence-chain-ring");
+
+        expect(ring.style.opacity).toBe("");
+        widget.playEntry();
+        expect(ring.style.opacity).toBe("");
     });
 });

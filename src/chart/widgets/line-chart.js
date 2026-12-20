@@ -292,8 +292,8 @@ export default class LineChart extends BaseWidget {
      *   - `axisLabels` optionally overrides visible tick captions by category
      *     (including explicit newlines). Missing or empty overrides use the
      *     category itself. This does not change point names or tooltips.
-     *   - A line break in a category or caption stacks a visible tick over
-     *     several lines and grows the bottom margin by the tallest one. Point
+     *   - A category or caption with several non-blank lines stacks a visible
+     *     tick over them and grows the bottom margin by the tallest one. Point
      *     accessibility labels and the default tooltip header show it on one
      *     line.
      *   - `series[i].values[j]` is the y value of series `i` at

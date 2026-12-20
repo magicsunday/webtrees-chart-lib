@@ -41,6 +41,52 @@ const BAR_PADDING = 0.2;
 const ORIENTATIONS = new Set(["vertical", "horizontal"]);
 
 /**
+ * Determine a uniform tick stride from styled SVG text. The label widths and
+ * the category positions share SVG coordinates, even inside a scaled viewBox.
+ * Ticks are centred on their band, so the stride starts at the first label
+ * that fits inside the svg and labels sticking out of it are left out.
+ *
+ * @param {SVGGElement|null} axis
+ * @param {import("d3-scale").ScaleBand<string>} categorical
+ * @param {number} offset Horizontal position of the axis inside the svg.
+ * @param {number} svgWidth
+ * @returns {string[]|null} Thinned ticks, or null to keep the original axis.
+ */
+function thinnedTicks(axis, categorical, offset, svgWidth) {
+    const categories = categorical.domain();
+    const step = categorical.step();
+    if (axis === null || step <= 0) {
+        return null;
+    }
+
+    const widths = [...axis.querySelectorAll("text")].map((label) =>
+        typeof label.getComputedTextLength === "function" ? label.getComputedTextLength() : 0,
+    );
+    const longest = max(widths) ?? 0;
+
+    // An invisible or non-layout environment cannot supply usable widths.
+    const tickGap = 8;
+    const stride = longest > 0 ? Math.ceil((longest + tickGap) / step) : 1;
+    if (stride <= 1) {
+        return null;
+    }
+
+    const fits = categories.map((category, index) => {
+        const center = offset + (categorical(category) ?? 0) + categorical.bandwidth() / 2;
+        const half = (widths[index] ?? 0) / 2;
+
+        return center - half >= 0 && center + half <= svgWidth;
+    });
+    const anyFits = fits.includes(true);
+    // With no label narrow enough for the svg, the plain stride is all that is left.
+    const first = anyFits ? fits.indexOf(true) : 0;
+
+    return categories.filter(
+        (_, index) => index >= first && (index - first) % stride === 0 && (fits[index] || !anyFits),
+    );
+}
+
+/**
  * Bar / histogram widget for categorical `{label, value}` rows. Renders either
  * vertical or horizontal bars; an optional d3-brush lets the consumer
  * drag-select a sub-range and react via the `selectionChanged` CustomEvent on
@@ -85,6 +131,7 @@ export default class BarChart extends BaseWidget {
      *     margin?: {top: number, right: number, bottom: number, left: number},
      *     orientation?: "vertical" | "horizontal",
      *     brush?: boolean,
+     *     thinCategoryLabels?: boolean,
      *     xLabel?: string,
      *     yLabel?: string,
      *     emptyMessage?: string,
@@ -101,6 +148,7 @@ export default class BarChart extends BaseWidget {
         // the convenient bulk-init path and `widget.field = …` works afterwards.
         this.orientation = this.options.orientation;
         this.brush = this.options.brush;
+        this.thinCategoryLabels = this.options.thinCategoryLabels;
         this.xLabel = this.options.xLabel;
         this.yLabel = this.options.yLabel;
     }
@@ -143,6 +191,23 @@ export default class BarChart extends BaseWidget {
      */
     set brush(value) {
         this._brushEnabled = typeof value === "boolean" ? value : DEFAULT_OPTIONS.brush;
+    }
+
+    /**
+     * Thin overlapping labels on the horizontal category axis, without changing
+     * the underlying bars. This is opt-in to preserve existing axes.
+     *
+     * @returns {boolean}
+     */
+    get thinCategoryLabels() {
+        return this._thinCategoryLabels === true;
+    }
+
+    /**
+     * @param {boolean|undefined} value Enable thinning for vertical charts.
+     */
+    set thinCategoryLabels(value) {
+        this._thinCategoryLabels = value === true;
     }
 
     /**
@@ -268,9 +333,16 @@ export default class BarChart extends BaseWidget {
             .append("g")
             .attr("class", isVertical ? "msc-bar-chart-x-axis" : "msc-bar-chart-y-axis")
             .attr("transform", isVertical ? `translate(0, ${innerHeight})` : "translate(0, 0)")
-            .call(categoryAxis)
-            .call(stripAxisDomainPath)
-            .call(stripAxisTickLines);
+            .call(categoryAxis);
+
+        if (isVertical && this.thinCategoryLabels) {
+            const ticks = thinnedTicks(categoryAxisGroup.node(), categorical, margin.left, width);
+            if (ticks !== null) {
+                categoryAxisGroup.call(categoryAxis.tickValues(ticks));
+            }
+        }
+
+        categoryAxisGroup.call(stripAxisDomainPath).call(stripAxisTickLines);
 
         // Editorial layout: the only visible axis chrome is a
         // single faint horizontal rule rendered *below* the tick

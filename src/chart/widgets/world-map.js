@@ -40,7 +40,9 @@ const DEFAULT_OPTIONS = {
  * the widget fills matched features inline from the colour scale): the root is
  * `svg.msc-world-map` holding one `path.msc-world-map-region` per feature, each
  * carrying `data-iso` (the feature's resolved ISO code) and `data-count` (the
- * joined value, `0` when no row matched).
+ * joined value, `0` when no row matched). With a shown `legendLabel` the svg
+ * and the `div.msc-world-map-legend` below it sit in a `div.msc-world-map-frame`,
+ * which is then the root, so the host's own layout cannot separate the two.
  *
  * @author  Rico Sonntag <mail@ricosonntag.de>
  * @license https://opensource.org/licenses/GPL-3.0 GNU General Public License v3.0
@@ -57,9 +59,6 @@ export default class WorldMap extends BaseWidget {
      *     width?: number|undefined,
      *     height?: number|undefined
      * }} options
-     * `legendLabel` is a localized caption for the optional colour scale.
-     * Values are raw counts; the legend is hidden if no country is coloured.
-     *
      * The inherited `emptyMessage` option is deliberately omitted: this widget
      * never renders the empty-state placeholder — `draw([])` keeps the map and
      * paints every feature with `emptyFill` — so an empty message has no effect.
@@ -82,6 +81,27 @@ export default class WorldMap extends BaseWidget {
         /** @type {string|undefined} */
         this._defaultAccent = undefined;
         this.accent = this.options.accent;
+        this.legendLabel = this.options.legendLabel;
+    }
+
+    /**
+     * The localized caption of the colour scale legend. An empty string shows no
+     * legend, and so does a draw that colours no country. The legend states raw
+     * counts, and its height counts against the widget's height.
+     *
+     * @returns {string}
+     */
+    get legendLabel() {
+        // The constructor always runs the setter, so the backing field is set.
+        return /** @type {string} */ (this._legendLabel);
+    }
+
+    /**
+     * @param {string|undefined} value The caption, stored trimmed. A missing or
+     *   non-string value turns the legend off.
+     */
+    set legendLabel(value) {
+        this._legendLabel = typeof value === "string" ? value.trim() : "";
     }
 
     /**
@@ -154,7 +174,7 @@ export default class WorldMap extends BaseWidget {
      * @returns {SVGSVGElement|HTMLElement}
      */
     draw(data) {
-        this._clearRoot(":is(svg.msc-world-map, .msc-world-map-legend)");
+        this._clearRoot(":is(svg.msc-world-map, div.msc-world-map-frame)");
 
         // Unlike the other widgets, the map's geometry IS the
         // primary signal — readers expect to see the world even
@@ -167,12 +187,6 @@ export default class WorldMap extends BaseWidget {
 
         const width = this._resolveWidth(DEFAULT_OPTIONS.width);
         const height = this._resolveHeight(DEFAULT_OPTIONS.height);
-
-        const projection = (this._projection ?? geoEquirectangular()).fitSize(
-            [width, height],
-            /** @type {import("d3-geo").ExtendedFeatureCollection} */ (this._geojson),
-        );
-        const path = geoPath(projection);
 
         const colorDomain = extent(rows, (row) => row.count);
         // Distinct extent ends are only possible for a non-empty `rows`, so the
@@ -214,41 +228,53 @@ export default class WorldMap extends BaseWidget {
         // for those territories — the accent scale is reserved for
         // countries that contributed a count.
         const emptyFill = "var(--chart-empty-fill, #eee)";
+        const features = /** @type {{features: any[]}} */ (this._geojson).features;
 
-        const svg = select(this.target)
-            .append("svg")
+        let root = this.target;
+        let mapHeight = height;
+        if (this.legendLabel !== "" && features.some((feature) => byIso.has(upperIso(feature)))) {
+            root = document.createElement("div");
+            root.className = "msc-world-map-frame";
+            root.style.cssText = `width: 100%; min-width: 0; max-width: ${width}px; margin: 0 auto;`;
+            this.target.append(root);
+            // The legend goes in first: the map gets the height it leaves over.
+            const legend = appendLegend(root, this.legendLabel, domain, color);
+            mapHeight = Math.max(1, height - legend.offsetHeight);
+        }
+
+        const projection = (this._projection ?? geoEquirectangular()).fitSize(
+            [width, mapHeight],
+            /** @type {import("d3-geo").ExtendedFeatureCollection} */ (this._geojson),
+        );
+        const path = geoPath(projection);
+
+        const svg = select(root)
+            .insert("svg", ":first-child")
             .attr("class", "msc-world-map")
             .attr("width", width)
-            .attr("height", height)
-            .attr("viewBox", `0 0 ${width} ${height}`)
-            .attr("style", "max-width: 100%; height: auto;");
+            .attr("height", mapHeight)
+            .attr("viewBox", `0 0 ${width} ${mapHeight}`)
+            .attr("style", "display: block; max-width: 100%; height: auto;");
 
         const countries = svg
             .append("g")
             .selectAll("path.msc-world-map-region")
-            .data(/** @type {{features: any[]}} */ (this._geojson).features)
+            .data(features)
             .join("path")
             .attr("class", "msc-world-map-region")
             .attr("d", path)
             .attr("data-iso", (feature) => upperIso(feature))
             .attr("data-count", (feature) => String(byIso.get(upperIso(feature))?.count ?? 0));
 
-        let hasColouredCountry = false;
         countries.each(
             /** @this {import("d3-selection").BaseType} */ function (feature) {
                 const row = byIso.get(upperIso(feature));
-                hasColouredCountry ||= row !== undefined;
                 // Every joined node is a `<path>` (see `.join("path")` above).
                 /** @type {SVGPathElement} */ (this).style.fill = row
                     ? color(row.count)
                     : emptyFill;
             },
         );
-
-        const { legendLabel } = this.options;
-        if (hasColouredCountry && typeof legendLabel === "string" && legendLabel.trim() !== "") {
-            appendLegend(this.target, legendLabel, domain, color);
-        }
 
         const tooltip = createChartTooltip();
 
@@ -294,6 +320,8 @@ export default class WorldMap extends BaseWidget {
  * @param {string} label
  * @param {[number, number]} domain
  * @param {import("d3-scale").ScaleSequential<string>} color
+ *
+ * @returns {HTMLDivElement}
  */
 function appendLegend(target, label, [low, high], color) {
     const legend = select(target).append("div").attr("class", "msc-world-map-legend");
@@ -307,6 +335,8 @@ function appendLegend(target, label, [low, high], color) {
             .style("height", "0.75em")
             .style("background-color", color(low + (high - low) * fraction));
     }
+
+    return /** @type {HTMLDivElement} */ (legend.node());
 }
 
 /**

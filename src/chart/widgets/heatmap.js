@@ -40,6 +40,9 @@ const DEFAULT_OPTIONS = {
  * @link    https://github.com/magicsunday/webtrees-chart-lib/
  */
 export default class Heatmap extends BaseWidget {
+    /** @type {(() => boolean)|undefined} */
+    #relayoutGrid;
+
     /**
      * @param {string|HTMLElement} target
      * @param {{
@@ -85,6 +88,17 @@ export default class Heatmap extends BaseWidget {
     }
 
     /**
+     * Resize a visible, already drawn grid in place. The consumer owns resize
+     * scheduling. An explicit width still takes precedence over the host size.
+     * Cells, labels and any pending or running opacity transitions are reused.
+     *
+     * @returns {boolean} Whether the grid changed width.
+     */
+    relayout() {
+        return this.#relayoutGrid?.() ?? false;
+    }
+
+    /**
      * @param {{
      *     rows: Array<string>,
      *     cols: Array<string>,
@@ -98,6 +112,7 @@ export default class Heatmap extends BaseWidget {
      * @returns {SVGSVGElement|HTMLElement}
      */
     draw(data) {
+        this.#relayoutGrid = undefined;
         this._clearRoot("div.msc-heatmap");
 
         const model = sanitize(data);
@@ -106,7 +121,7 @@ export default class Heatmap extends BaseWidget {
             return this.renderEmptyState(this.emptyMessage);
         }
 
-        const W = this._resolveWidth(DEFAULT_OPTIONS.width);
+        let width = this._resolveWidth(DEFAULT_OPTIONS.width);
         const { rows, cols, colTitles, values } = model;
 
         // Resolved from the shared margin accessor (left gutter for row labels,
@@ -119,29 +134,16 @@ export default class Heatmap extends BaseWidget {
         // Bands are keyed by column / row INDEX, not by the label string: two
         // columns can share a label (e.g. a 3-letter month cut where fr
         // "juin"/"juillet" both become "jui"), and a scaleBand keyed on the
-        // label would collapse the duplicates onto one position. Built before
-        // the height so cellW is known — the row height derives from it below.
+        // label would collapse the duplicates onto one position. The range is
+        // set in paintGrid, so a relayout can rescale the same band.
         const xBand = scaleBand()
             .domain(cols.map((_col, i) => String(i)))
-            .range([padLeft, W - padRight])
             .paddingInner(0.04);
-        const cellW = xBand.bandwidth();
-
-        // Fixed cell aspect rather than stretching to a configured height: the
-        // row height follows from the cell width and the viewBox grows with the
-        // row count. The `- yPaddingInner` term cancels d3's band-step
-        // denominator so the height is exactly cellW / cellAspect at any count.
-        const cellAspect = 1.4;
-        const yPaddingInner = 0.06;
-        const rowStep = cellW / cellAspect / (1 - yPaddingInner);
-        const H = padTop + padBottom + (rows.length - yPaddingInner) * rowStep;
-
         const root = select(this.target).append("div").attr("class", "msc-heatmap");
 
         const svg = root
             .append("svg")
             .attr("class", "msc-heatmap-svg")
-            .attr("viewBox", `0 0 ${W} ${H}`)
             // Top-align: when the host reserves more height than the grid needs,
             // the cells stay anchored at the top rather than floating in the
             // vertical centre with a gap above the column labels.
@@ -157,12 +159,10 @@ export default class Heatmap extends BaseWidget {
         const colG = inner.append("g").attr("class", "msc-heatmap-cols");
         const rowG = inner.append("g").attr("class", "msc-heatmap-rows");
 
+        const yPaddingInner = 0.06;
         const yBand = scaleBand()
             .domain(rows.map((_row, i) => String(i)))
-            .range([padTop, H - padBottom])
             .paddingInner(yPaddingInner);
-
-        const cellH = yBand.bandwidth();
 
         const maxValue = d3Max(values, (row) => d3Max(row)) || 1;
         // Map a non-zero count onto a visible tint floor so the smallest count
@@ -170,24 +170,24 @@ export default class Heatmap extends BaseWidget {
         const intensity = scaleLinear().domain([0, maxValue]).range([0.18, 1]);
 
         // Column labels, centred over each column.
-        colG.selectAll("text.msc-heatmap-col")
+        const columnLabels = colG
+            .selectAll("text.msc-heatmap-col")
             .data(cols)
             .enter()
             .append("text")
             .attr("class", "msc-heatmap-col")
-            .attr("x", (_col, i) => (xBand(String(i)) ?? 0) + cellW / 2)
             .attr("y", padTop - 10)
             .attr("text-anchor", "middle")
             .text((col) => col);
 
         // Row labels down the left gutter.
-        rowG.selectAll("text.msc-heatmap-row")
+        const rowLabels = rowG
+            .selectAll("text.msc-heatmap-row")
             .data(rows)
             .enter()
             .append("text")
             .attr("class", "msc-heatmap-row")
             .attr("x", padLeft - 10)
-            .attr("y", (_row, i) => (yBand(String(i)) ?? 0) + cellH / 2)
             .attr("text-anchor", "end")
             .attr("dominant-baseline", "central")
             .text((row) => row);
@@ -210,7 +210,7 @@ export default class Heatmap extends BaseWidget {
 
         // Flatten the matrix into one cell record per (row, col) so a single
         // data-join drives every rect.
-        /** @type {Array<{rowLabel: string, colLabel: string, colTitle: string, value: number, x: number, y: number}>} */
+        /** @type {Array<{rowLabel: string, colLabel: string, colTitle: string, value: number, column: string, row: string}>} */
         const cells = [];
         rows.forEach((rowLabel, ri) => {
             cols.forEach((colLabel, ci) => {
@@ -220,8 +220,8 @@ export default class Heatmap extends BaseWidget {
                     // sanitize() sizes colTitles and every values row to cols.
                     colTitle: /** @type {string} */ (colTitles[ci]),
                     value: /** @type {number} */ (/** @type {number[]} */ (values[ri])[ci]),
-                    x: xBand(String(ci)) ?? 0,
-                    y: yBand(String(ri)) ?? 0,
+                    column: String(ci),
+                    row: String(ri),
                 });
             });
         });
@@ -232,10 +232,6 @@ export default class Heatmap extends BaseWidget {
             .enter()
             .append("rect")
             .attr("class", "msc-heatmap-cell")
-            .attr("x", (c) => c.x)
-            .attr("y", (c) => c.y)
-            .attr("width", cellW)
-            .attr("height", cellH)
             .attr("rx", 2)
             .classed("msc-heatmap-cell--empty", (c) => c.value === 0)
             .style("fill", /** @type {string} */ (this._accent))
@@ -249,6 +245,63 @@ export default class Heatmap extends BaseWidget {
             .on("mousemove", (event) => tooltip.move(event))
             .on("mouseleave", () => tooltip.hide());
 
+        // The count printed inside each non-empty cell. On a strongly-tinted
+        // cell the text would vanish against the fill, so those carry the
+        // `--on-dark` modifier the consumer styles with a light colour.
+        const valueLabels = valueG
+            .selectAll("text.msc-heatmap-value")
+            .data(cells)
+            .enter()
+            .append("text")
+            .attr("class", "msc-heatmap-value")
+            .classed("msc-heatmap-value--on-dark", (c) => c.value > 0 && intensity(c.value) > 0.6)
+            .attr("text-anchor", "middle")
+            .attr("dominant-baseline", "central")
+            .text((c) => (c.value > 0 ? c.value.toLocaleString() : ""));
+
+        /** @param {{column: string}} cell */
+        const cellX = (cell) => xBand(cell.column) ?? 0;
+        /** @param {{row: string}} cell */
+        const cellY = (cell) => yBand(cell.row) ?? 0;
+
+        const paintGrid = () => {
+            xBand.range([padLeft, Math.max(padLeft, width - padRight)]);
+            const cellW = xBand.bandwidth();
+            // The grid height follows cell width, preserving the fixed aspect
+            // ratio even when a host is narrower than its label gutters.
+            const cellAspect = 1.4;
+            const rowStep = cellW / cellAspect / (1 - yPaddingInner);
+            const gridBottom = padTop + (rows.length - yPaddingInner) * rowStep;
+            yBand.range([padTop, gridBottom]);
+            const cellH = yBand.bandwidth();
+
+            svg.attr("viewBox", `0 0 ${width} ${gridBottom + padBottom}`);
+            columnLabels.attr("x", (_label, i) => (xBand(String(i)) ?? 0) + cellW / 2);
+            rowLabels.attr("y", (_label, i) => (yBand(String(i)) ?? 0) + cellH / 2);
+            rects.attr("x", cellX).attr("y", cellY).attr("width", cellW).attr("height", cellH);
+            valueLabels
+                .attr("x", (c) => cellX(c) + cellW / 2)
+                .attr("y", (c) => cellY(c) + cellH / 2);
+        };
+
+        paintGrid();
+
+        this.#relayoutGrid = () => {
+            if (!svg.node()?.isConnected || this.target.clientWidth === 0) {
+                return false;
+            }
+
+            const nextWidth = this._resolveWidth(DEFAULT_OPTIONS.width);
+            if (nextWidth === width) {
+                return false;
+            }
+
+            width = nextWidth;
+            paintGrid();
+
+            return true;
+        };
+
         // Final tint: a zero cell sits at a faint baseline, a counted cell
         // scales within the accent; the entrance fades up to it from 0.
         /** @param {{value: number}} c */
@@ -259,28 +312,12 @@ export default class Heatmap extends BaseWidget {
                 doAnimate,
                 "heatmap-enter",
                 600,
-                (c) => c.x * 0.12 + c.y * 0.18,
+                (c) => cellX(c) * 0.12 + cellY(c) * 0.18,
                 // Preserve the original d3 default ease (cubic-in-out) — the
                 // previous unnamed .transition() set no ease.
                 easeCubicInOut,
             ).style("fill-opacity", finalOpacity);
         });
-
-        // The count printed inside each non-empty cell. On a strongly-tinted
-        // cell the text would vanish against the fill, so those carry the
-        // `--on-dark` modifier the consumer styles with a light colour.
-        valueG
-            .selectAll("text.msc-heatmap-value")
-            .data(cells)
-            .enter()
-            .append("text")
-            .attr("class", "msc-heatmap-value")
-            .classed("msc-heatmap-value--on-dark", (c) => c.value > 0 && intensity(c.value) > 0.6)
-            .attr("x", (c) => c.x + cellW / 2)
-            .attr("y", (c) => c.y + cellH / 2)
-            .attr("text-anchor", "middle")
-            .attr("dominant-baseline", "central")
-            .text((c) => (c.value > 0 ? c.value.toLocaleString() : ""));
 
         return /** @type {HTMLDivElement} */ (root.node());
     }

@@ -426,7 +426,9 @@ const OPTION_ROWS = [
         {
             // No placeholder: the map draws the world outline for an empty dataset.
             defaults: {},
-            options: [],
+            options: [
+                { name: "legendLabel", value: "Records", ok: [""], bad: TEXT_GUARD, fallback: "" },
+            ],
             elsewhere: {
                 geojson: "world-map.test.js, a required option whose setter throws",
                 projection: "world-map.test.js, a projection object whose setter throws",
@@ -494,7 +496,7 @@ describe("the option table and the widgets", () => {
 describe.each(OPTION_ROWS)("%s option accessors", (name, spec) => {
     const build = (options) => {
         document.body.innerHTML = '<div id="t"></div>';
-        return new (WIDGET_BY_NAME.get(name))("#t", options);
+        return new (WIDGET_BY_NAME.get(name))("#t", { ...REQUIRED[name], ...options });
     };
 
     // A widget without a placeholder has no default to pin, and jest refuses an empty table.

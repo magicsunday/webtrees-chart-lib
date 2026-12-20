@@ -26,6 +26,7 @@ import NameBubbles from "src/chart/widgets/name-bubbles.js";
 import NameTimeline from "src/chart/widgets/name-timeline.js";
 import NetworkGraph from "src/chart/widgets/network-graph.js";
 import SankeyFlow from "src/chart/widgets/sankey-flow.js";
+import SequenceChain from "src/chart/widgets/sequence-chain.js";
 import StackedBar from "src/chart/widgets/stacked-bar.js";
 import StreamGraph from "src/chart/widgets/stream-graph.js";
 import Treemap from "src/chart/widgets/treemap.js";
@@ -205,6 +206,7 @@ const ROWS = [
     },
     {
         name: "BoxPlot",
+        heldEntry: true,
         Widget: BoxPlot,
         payload: BOX_PLOT_PAYLOAD,
         fallbackViewBox: "0 0 600 280",
@@ -334,6 +336,12 @@ const ROWS = [
         },
     },
     {
+        name: "SequenceChain",
+        heldEntry: true,
+        Widget: SequenceChain,
+        payload: { items: [{ label: "Alpha" }, { label: "Beta" }] },
+    },
+    {
         name: "StackedBar",
         heldEntry: true,
         Widget: StackedBar,
@@ -356,6 +364,7 @@ const ROWS = [
     },
     {
         name: "Treemap",
+        heldEntry: true,
         Widget: Treemap,
         payload: TREEMAP_PAYLOAD,
         fallbackViewBox: "0 0 720 360",

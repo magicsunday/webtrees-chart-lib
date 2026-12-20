@@ -287,7 +287,19 @@ export default class LineChart extends BaseWidget {
         const { categories, series } = validated;
         const isMultiSeries = series.length > 1;
 
-        const height = this._resolveHeight(DEFAULT_OPTIONS.height);
+        const x = scalePoint().domain(categories).padding(0.5);
+        const xLabelEvery = this.xLabelEvery;
+        /** @type {Map<string, string[]>} */
+        const tickLines = new Map();
+        for (const [index, label] of x.domain().entries()) {
+            if (index % xLabelEvery === 0 && /[\r\n]/.test(label)) {
+                tickLines.set(label, label.split(/\r\n?|\n/));
+            }
+        }
+        const tickLineHeight = 14;
+        const extraTickHeight =
+            (max(tickLines.values(), (lines) => lines.length - 1) ?? 0) * tickLineHeight;
+
         // Multi-series renders a legend strip under the x-axis;
         // give it its own band by widening the bottom margin so
         // legend swatches don't overlap the tick labels.
@@ -303,14 +315,20 @@ export default class LineChart extends BaseWidget {
             ...this.margin,
             bottom:
                 this.margin.bottom +
+                extraTickHeight +
                 (isMultiSeries ? legendBandHeight : 0) +
                 (this._xLabel === "" ? 0 : xLabelBandHeight),
         };
+        const resolvedHeight = this._resolveHeight(DEFAULT_OPTIONS.height);
+        const height =
+            extraTickHeight === 0
+                ? resolvedHeight
+                : Math.max(resolvedHeight, margin.top + margin.bottom + 1);
         const width = this._resolveWidth(600, 240);
         const innerWidth = width - margin.left - margin.right;
         const innerHeight = height - margin.top - margin.bottom;
 
-        const x = scalePoint().domain(categories).range([0, innerWidth]).padding(0.5);
+        x.range([0, innerWidth]);
 
         // d3's max() skips the null gap markers at runtime; its typings reject
         // null, so the flattened values are cast.
@@ -321,6 +339,17 @@ export default class LineChart extends BaseWidget {
             .domain(series.map((s) => s.name))
             .range(schemeTableau10);
 
+        /** @param {string} label */
+        // A label without a line break is returned as is. Splitting, instead of
+        // a regex around the break, keeps a long run of blanks linear.
+        const singleLineLabel = (label) =>
+            /[\r\n]/.test(label)
+                ? label
+                      .split(/[\r\n]+/)
+                      .map((part) => part.trim())
+                      .filter((part) => part !== "")
+                      .join(" ")
+                : label;
         const tooltip = createChartTooltip();
 
         const svg = select(this.target)
@@ -336,16 +365,36 @@ export default class LineChart extends BaseWidget {
         const inner = svg.append("g").attr("transform", `translate(${margin.left}, ${margin.top})`);
 
         // X-axis: show every Nth tick so dense series stay readable.
-        const xLabelEvery = this.xLabelEvery;
         const xAxis = axisBottom(x).tickFormat((label, index) =>
             index % xLabelEvery === 0 ? String(label) : "",
         );
-        inner
+        const categoryAxis = inner
             .append("g")
             .attr("class", "msc-line-chart-x-axis")
             .attr("transform", `translate(0, ${innerHeight})`)
             .call(xAxis)
             .call(stripAxisDomainPath);
+
+        if (tickLines.size > 0) {
+            categoryAxis.selectAll("text").each(function (label) {
+                const lines = tickLines.get(String(label));
+                if (lines === undefined) {
+                    return;
+                }
+
+                select(this)
+                    .attr("aria-label", lines.join(" "))
+                    .text("")
+                    .selectAll("tspan")
+                    .data(lines)
+                    .join("tspan")
+                    .attr("x", 0)
+                    // The first tspan's dy replaces the text's own, so it repeats
+                    // the baseline offset of d3-axis.
+                    .attr("dy", (_, index) => (index === 0 ? "0.71em" : tickLineHeight))
+                    .text((line) => line);
+            });
+        }
 
         // Y-axis: integer-friendly ticks. `tickSize(-innerWidth)`
         // extends each tick mark across the plot area, turning the
@@ -373,7 +422,7 @@ export default class LineChart extends BaseWidget {
                 .append("text")
                 .attr("class", "msc-line-chart-axis-label msc-line-chart-x-label")
                 .attr("x", innerWidth / 2)
-                .attr("y", innerHeight + this.margin.bottom + 1)
+                .attr("y", innerHeight + this.margin.bottom + extraTickHeight + 1)
                 .attr("text-anchor", "middle")
                 .text(this.xLabel);
         }
@@ -519,9 +568,13 @@ export default class LineChart extends BaseWidget {
             .attr("r", 3)
             .attr("role", "img")
             .attr("tabindex", "0")
-            .attr("aria-label", (point) => `${point.label}: ${(point.value ?? 0).toLocaleString()}`)
+            .attr("aria-label", (point) => {
+                const label = singleLineLabel(point.label);
+                return `${label}: ${(point.value ?? 0).toLocaleString()}`;
+            })
             .on("mouseover", (event, point) => {
-                const header = point.tooltipLabel === "" ? point.label : point.tooltipLabel;
+                const header =
+                    point.tooltipLabel === "" ? singleLineLabel(point.label) : point.tooltipLabel;
                 if (isMultiSeries && !this._perPointTooltip) {
                     // Multi-series tooltip: one row per series at
                     // the hovered category. Per-series

@@ -428,6 +428,142 @@ describe("LineChart — perPointTooltip opt-in", () => {
     });
 });
 
+describe("LineChart — explicit multiline category labels", () => {
+    test("collapses blanks around line breaks in a point label", () => {
+        makeTarget();
+        new LineChart("#l").draw({
+            categories: ["a \t\r\n\n b", "plain  spaced"],
+            series: [{ name: "Births", values: [1, 2] }],
+        });
+
+        const points = document.querySelectorAll("#l .msc-line-chart-point");
+        expect(points[0]?.getAttribute("aria-label")).toBe("a b: 1");
+        expect(points[1]?.getAttribute("aria-label")).toBe("plain  spaced: 2");
+    });
+
+    test("draws a label of a very long blank run without stalling", () => {
+        makeTarget();
+        const blanks = " ".repeat(200000);
+        const started = performance.now();
+        new LineChart("#l").draw({
+            categories: [`${blanks}x`, `${blanks}y`],
+            series: [{ name: "Births", values: [1, 2] }],
+        });
+
+        expect(document.querySelectorAll("#l .msc-line-chart-point")).toHaveLength(2);
+        // Quadratic matching would take many seconds here, a linear pass a few milliseconds.
+        expect(performance.now() - started).toBeLessThan(2000);
+    });
+
+    test("wraps a visible tick while keeping its point title and tooltip on one line", () => {
+        makeTarget();
+        const chart = new LineChart("#l", { xLabel: "Year" });
+        chart.draw(SINGLE_SAMPLE);
+        const selector = "#l .msc-line-chart-x-axis";
+        const oldAxisPosition = document.querySelector(selector)?.getAttribute("transform");
+
+        chart.draw({
+            categories: ["21st century\r\nBCE", "20th century"],
+            series: [{ name: "Births", values: [12, 18] }],
+        });
+
+        const ticks = document.querySelectorAll(`${selector} .tick text`);
+        expect(
+            Array.from(ticks[0]?.querySelectorAll("tspan") ?? [], (part) => part.textContent),
+        ).toEqual(["21st century", "BCE"]);
+        expect(ticks[1]?.querySelector("tspan")).toBeNull();
+        expect(ticks[1]?.textContent).toBe("20th century");
+        expect(document.querySelector(selector)?.getAttribute("transform")).not.toBe(
+            oldAxisPosition,
+        );
+
+        const point = document.querySelector("#l .msc-line-chart-point");
+        expect(point?.getAttribute("aria-label")).toBe("21st century BCE: 12");
+        point?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        expect(document.querySelector(".msc-chart-tooltip")?.textContent).toContain(
+            "21st century BCE",
+        );
+    });
+
+    test("a hidden tick does not reserve a second line or replace a custom tooltip label", () => {
+        makeTarget();
+        const chart = new LineChart("#l", { xLabelEvery: 2 });
+        chart.draw(SINGLE_SAMPLE);
+        const selector = "#l .msc-line-chart-x-axis";
+        const oldAxisPosition = document.querySelector(selector)?.getAttribute("transform");
+
+        chart.draw({
+            categories: ["19th century", "20th century\nBCE", "21st century"],
+            series: [
+                { name: "Births", values: [12, 18, 22], tooltipLabels: ["", "Custom header", ""] },
+            ],
+        });
+
+        expect(document.querySelector(`${selector} .tick tspan`)).toBeNull();
+        expect(document.querySelector(selector)?.getAttribute("transform")).toBe(oldAxisPosition);
+        const point = document.querySelectorAll("#l .msc-line-chart-point")[1];
+        point?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        expect(document.querySelector(".msc-chart-tooltip")?.textContent).toContain(
+            "Custom header",
+        );
+    });
+});
+
+describe("LineChart — multiline tick geometry", () => {
+    test("keeps the first line on the single-line baseline and moves the caption down", () => {
+        makeTarget();
+        const chart = new LineChart("#l", { xLabel: "Year" });
+        const series = [{ name: "Births", values: [12, 18] }];
+        const captionOffset = () => {
+            const axis = document.querySelector("#l .msc-line-chart-x-axis");
+            const axisY = Number(/,\s*([\d.]+)\)/.exec(axis?.getAttribute("transform") ?? "")?.[1]);
+            return (
+                Number(document.querySelector("#l .msc-line-chart-x-label")?.getAttribute("y")) -
+                axisY
+            );
+        };
+
+        chart.draw({ categories: ["21st", "20th"], series });
+        const singleLineOffset = captionOffset();
+
+        chart.draw({ categories: ["21st century\nBCE", "20th"], series });
+
+        const tick = document.querySelector("#l .msc-line-chart-x-axis .tick text");
+        const lines = [...(tick?.querySelectorAll("tspan") ?? [])];
+        expect(lines.map((line) => line.getAttribute("x"))).toEqual(["0", "0"]);
+        // The first tspan replaces the text's own dy, so it has to repeat d3's offset.
+        expect(lines[0]?.getAttribute("dy")).toBe(tick?.getAttribute("dy"));
+        const secondLineDy = Number(lines[1]?.getAttribute("dy"));
+        expect(secondLineDy).toBeGreaterThan(0);
+        expect(captionOffset() - singleLineOffset).toBe(secondLineDy);
+        expect(tick?.getAttribute("aria-label")).toBe("21st century BCE");
+    });
+
+    test("reserves the height of the tallest visible multiline tick", () => {
+        makeTarget();
+        const chart = new LineChart("#l", { xLabel: "Year" });
+        const series = [{ name: "Births", values: [1, 2, 3] }];
+        const axisY = () =>
+            Number(
+                /,\s*([\d.]+)\)/.exec(
+                    document
+                        .querySelector("#l .msc-line-chart-x-axis")
+                        ?.getAttribute("transform") ?? "",
+                )?.[1],
+            );
+
+        chart.draw({ categories: ["a", "b", "c"], series });
+        const noBreak = axisY();
+        chart.draw({ categories: ["a\nb", "b", "c"], series });
+        const oneBreak = axisY();
+        chart.draw({ categories: ["a\nb", "b\nc\nd", "c"], series });
+        const twoBreaks = axisY();
+
+        expect(noBreak - oneBreak).toBeGreaterThan(0);
+        expect(noBreak - twoBreaks).toBe(2 * (noBreak - oneBreak));
+    });
+});
+
 describe("LineChart — axis captions", () => {
     test("xLabel option renders a centred caption below the x-axis", () => {
         // The caption sits in its own band below the tick labels —

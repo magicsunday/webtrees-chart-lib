@@ -749,6 +749,23 @@ describe("BarChart — display-only axis labels", () => {
         expect(ruleY()).toBe(singleLine + 16);
     });
 
+    test("grows the viewBox by the extra line so the caption stays inside it", () => {
+        stubReducedMotion();
+        const host = makeTarget();
+        const chart = new BarChart(host, { height: 240 });
+        const viewBoxHeight = () =>
+            Number(host.querySelector("svg").getAttribute("viewBox").split(" ")[3]);
+        chart.draw([{ label: "10th century BCE", value: 3 }]);
+        const singleLine = viewBoxHeight();
+
+        chart.draw([{ label: "10th century BCE", axisLabel: "10th century\nBCE", value: 3 }]);
+        const twoLines = viewBoxHeight();
+        chart.draw([{ label: "10th century BCE", axisLabel: "10th century\nBCE\n2nd", value: 3 }]);
+
+        expect(twoLines).toBeGreaterThan(singleLine);
+        expect(viewBoxHeight() - twoLines).toBe(twoLines - singleLine);
+    });
+
     test("renders an explicit second line without changing the bar label or other ticks", () => {
         stubReducedMotion();
         const host = makeTarget();
@@ -770,6 +787,10 @@ describe("BarChart — display-only axis labels", () => {
             "10th century",
             "BCE",
         ]);
+        const lines = [...labels[0].querySelectorAll("tspan")];
+        expect(lines.map((line) => line.getAttribute("x"))).toEqual(["0", "0"]);
+        expect(lines[0].hasAttribute("dy")).toBe(false);
+        expect(Number(lines[1].getAttribute("dy"))).toBeGreaterThan(0);
         expect(labels[0].getAttribute("aria-label")).toBe("10th century BCE");
         expect(labels[1].textContent).toBe("1st century");
         expect(labels[1].querySelectorAll("tspan")).toHaveLength(0);

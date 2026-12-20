@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 import Treemap from "src/chart/widgets/treemap.js";
 import { targetMaker } from "../../support/make-target.js";
-import { stubReducedMotion } from "../../support/match-media.js";
+import { stubMotionAllowed, stubReducedMotion } from "../../support/match-media.js";
 
 beforeEach(() => {
     stubReducedMotion();
@@ -154,4 +154,57 @@ describe("Treemap — sanitize", () => {
         });
         expect(document.querySelectorAll("#t g.msc-treemap-tile").length).toBe(1);
     });
+});
+
+describe("Treemap — optional entry animation", () => {
+    test("holds tiles until reveal, then fades the existing tile groups in", async () => {
+        stubMotionAllowed();
+        makeTarget();
+        const widget = new Treemap("#t", { animateOnReveal: true });
+        const enter = jest.spyOn(widget, "_enter");
+        const root = widget.draw(SAMPLE);
+        const tiles = Array.from(root.querySelectorAll("g.msc-treemap-tile"));
+
+        expect(tiles).toHaveLength(SAMPLE.items.length + 1);
+        expect(tiles.map((tile) => tile.getAttribute("opacity"))).toEqual(tiles.map(() => "0"));
+        // A tile that is not visible yet must not answer the pointer either.
+        expect(tiles.map((tile) => tile.getAttribute("pointer-events"))).toEqual(
+            tiles.map(() => "none"),
+        );
+        expect(enter).not.toHaveBeenCalled();
+
+        widget.playEntry();
+        await enter.mock.results[0].value.end();
+
+        const revealed = root.querySelectorAll("g.msc-treemap-tile");
+        expect(revealed).toHaveLength(tiles.length);
+        for (const [index, tile] of tiles.entries()) {
+            expect(revealed[index]).toBe(tile);
+            expect(tile.hasAttribute("pointer-events")).toBe(false);
+        }
+        expect(document.querySelector("#t > .msc-treemap")).toBe(root);
+        expect(tiles.map((tile) => tile.getAttribute("opacity"))).toEqual(tiles.map(() => "1"));
+
+        widget.playEntry();
+        expect(enter).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([false, true])(
+        "draws visible tiles immediately for reduced-motion/reveal mode %s",
+        (reduce) => {
+            if (!reduce) {
+                stubMotionAllowed();
+            }
+            makeTarget();
+            const widget = new Treemap("#t", { animateOnReveal: reduce });
+            const root = widget.draw(SAMPLE);
+            const tile = root.querySelector("g.msc-treemap-tile");
+
+            expect(tile).not.toBeNull();
+            expect(tile.getAttribute("opacity")).not.toBe("0");
+            widget.playEntry();
+            expect(root.querySelector("g.msc-treemap-tile")).toBe(tile);
+            expect(tile.getAttribute("opacity")).not.toBe("0");
+        },
+    );
 });

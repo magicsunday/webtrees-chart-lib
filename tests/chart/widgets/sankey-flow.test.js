@@ -105,3 +105,52 @@ describe("SankeyFlow — tooltip composition (union: `→` header + escaped samp
         expect(meta.querySelector("b")).toBeNull();
     });
 });
+
+describe("SankeyFlow — explicit relayout", () => {
+    test("updates the existing geometry and leaves the deferred entry and link focus intact", () => {
+        const host = makeTarget("k", { width: 800, height: 360 });
+        const widget = new SankeyFlow(host, { animateOnReveal: true });
+        const svg = widget.draw(SAMPLE);
+        const link = svg.querySelector("path");
+        const originalPath = link.getAttribute("d");
+        link.focus();
+
+        Object.defineProperty(host, "clientWidth", { configurable: true, value: 420 });
+        expect(widget.relayout()).toBe(true);
+        expect(svg.getAttribute("viewBox")).toBe("0 0 420 360");
+        expect(host.querySelector("svg")).toBe(svg);
+        expect(svg.querySelector("path")).toBe(link);
+        expect(link.getAttribute("d")).not.toBe(originalPath);
+        expect(document.activeElement).toBe(link);
+        expect(link.getAttribute("aria-label")).toBe("Farmer → Smith: 8");
+        expect(link.getAttribute("stroke-opacity")).toBe("0");
+
+        Object.defineProperty(host, "clientHeight", { configurable: true, value: 480 });
+        expect(widget.relayout()).toBe(false);
+        expect(svg.getAttribute("viewBox")).toBe("0 0 420 360");
+
+        host.remove();
+        expect(widget.relayout()).toBe(false);
+    });
+
+    test("honours explicit width and clears the old geometry after an empty draw", () => {
+        stubReducedMotion();
+        const host = makeTarget("k", { width: 800, height: 360 });
+        const widget = new SankeyFlow(host, { width: 640 });
+        const svg = widget.draw(SAMPLE);
+        const link = svg.querySelector("path");
+
+        Object.defineProperty(host, "clientWidth", { configurable: true, value: 420 });
+        expect(widget.relayout()).toBe(false);
+        expect(svg.getAttribute("viewBox")).toBe("0 0 640 360");
+        widget.width = 480;
+        expect(widget.relayout()).toBe(true);
+        expect(link.getAttribute("stroke-opacity")).toBe("0.45");
+
+        widget.draw([]);
+        widget.width = 700;
+        expect(widget.relayout()).toBe(false);
+        expect(host.querySelector(".chart-empty-state")).not.toBeNull();
+        expect(svg.getAttribute("viewBox")).toBe("0 0 480 360");
+    });
+});

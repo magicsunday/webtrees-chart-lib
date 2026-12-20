@@ -57,6 +57,9 @@ const NODE_PAD = 10;
  * @link    https://github.com/magicsunday/webtrees-chart-lib/
  */
 export default class SankeyFlow extends BaseWidget {
+    /** @type {(() => boolean)|null} */
+    #relayoutWidth = null;
+
     /**
      * @param {string|HTMLElement} target
      * @param {{
@@ -83,6 +86,18 @@ export default class SankeyFlow extends BaseWidget {
     }
 
     /**
+     * Recompute width-dependent geometry of the current SVG without starting
+     * an entrance or replacing elements. The consumer calls this after a
+     * meaningful width change and owns any observer or debounce. An explicit
+     * widget width still wins over the measured host width.
+     *
+     * @returns {boolean} Whether a mounted, visible diagram changed width.
+     */
+    relayout() {
+        return this.#relayoutWidth?.() ?? false;
+    }
+
+    /**
      * @param {{
      *     nodes: Array<{name: string}>,
      *     links: Array<{
@@ -96,6 +111,7 @@ export default class SankeyFlow extends BaseWidget {
      * @returns {SVGSVGElement|HTMLElement}
      */
     draw(data) {
+        this.#relayoutWidth = null;
         this._clearRoot("svg.msc-sankey-flow");
 
         if (
@@ -110,9 +126,7 @@ export default class SankeyFlow extends BaseWidget {
 
         const height = this._resolveHeight(DEFAULT_OPTIONS.height);
         const margin = this.margin;
-        const width = this._resolveWidth(900, 360);
-        const innerWidth = width - margin.left - margin.right;
-        const innerHeight = height - margin.top - margin.bottom;
+        let width = this._resolveWidth(900, 360);
 
         const tooltip = createChartTooltip();
 
@@ -123,11 +137,14 @@ export default class SankeyFlow extends BaseWidget {
         const sankeyLayout = sankey()
             .nodeWidth(NODE_WIDTH)
             .nodePadding(NODE_PAD)
-            .nodeAlign(sankeyJustify)
-            .extent([
+            .nodeAlign(sankeyJustify);
+        /** @param {number} layoutWidth */
+        const setExtent = (layoutWidth) =>
+            sankeyLayout.extent([
                 [margin.left, margin.top],
-                [margin.left + innerWidth, margin.top + innerHeight],
+                [layoutWidth - margin.right, height - margin.bottom],
             ]);
+        setExtent(width);
 
         // d3-sankey throws "circular link" the moment its input
         // resolves to a directed cycle. Treat that as "no usable
@@ -145,7 +162,6 @@ export default class SankeyFlow extends BaseWidget {
         const svg = select(this.target)
             .append("svg")
             .attr("class", "msc-sankey-flow")
-            .attr("viewBox", `0 0 ${width} ${height}`)
             .attr("role", "img")
             .attr("aria-label", this.ariaLabel);
 
@@ -159,7 +175,6 @@ export default class SankeyFlow extends BaseWidget {
             .enter()
             .append("path")
             .attr("class", "msc-sankey-flow-link")
-            .attr("d", linkPath)
             .attr("fill", "none")
             .attr("stroke", (link) => colour(link.source.name))
             .attr("stroke-opacity", 0)
@@ -212,22 +227,49 @@ export default class SankeyFlow extends BaseWidget {
 
         const nodeRects = nodes
             .append("rect")
-            .attr("x", (entry) => entry.x0)
-            .attr("y", (entry) => entry.y0)
-            .attr("width", (entry) => Math.max(0, entry.x1 - entry.x0))
-            .attr("height", (entry) => Math.max(0, entry.y1 - entry.y0))
             .attr("fill", (entry) => colour(entry.name))
             .attr("opacity", 0);
 
         const nodeLabels = nodes
             .append("text")
             .attr("class", "msc-sankey-flow-node-label")
-            .attr("x", (entry) => (entry.x0 < width / 2 ? entry.x1 + 6 : entry.x0 - 6))
-            .attr("y", (entry) => (entry.y0 + entry.y1) / 2)
             .attr("dominant-baseline", "middle")
-            .attr("text-anchor", (entry) => (entry.x0 < width / 2 ? "start" : "end"))
             .attr("opacity", 0)
             .text((entry) => entry.name);
+
+        const paintGeometry = () => {
+            svg.attr("viewBox", `0 0 ${width} ${height}`);
+            links.attr("d", linkPath);
+            nodeRects
+                .attr("x", (entry) => entry.x0)
+                .attr("y", (entry) => entry.y0)
+                .attr("width", (entry) => Math.max(0, entry.x1 - entry.x0))
+                .attr("height", (entry) => Math.max(0, entry.y1 - entry.y0));
+            nodeLabels
+                .attr("x", (entry) => (entry.x0 < width / 2 ? entry.x1 + 6 : entry.x0 - 6))
+                .attr("y", (entry) => (entry.y0 + entry.y1) / 2)
+                .attr("text-anchor", (entry) => (entry.x0 < width / 2 ? "start" : "end"));
+        };
+        paintGeometry();
+
+        this.#relayoutWidth = () => {
+            if (!svg.node()?.isConnected || this.target.clientWidth === 0) {
+                return false;
+            }
+
+            const nextWidth = this._resolveWidth(900, 360);
+            if (nextWidth === width) {
+                return false;
+            }
+
+            // d3-sankey reuses the graph's nodes and links, as do the
+            // existing event handlers and held or running entry transition.
+            setExtent(nextWidth)(graph);
+            width = nextWidth;
+            paintGeometry();
+
+            return true;
+        };
 
         // Entry cascade: links fade + thicken (staggered by index), then node
         // rects fade in, then labels — a left-to-right reveal. Initial keyframes

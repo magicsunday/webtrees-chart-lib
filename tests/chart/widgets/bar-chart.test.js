@@ -467,6 +467,20 @@ test("relayout leaves a chart that was removed from its host alone", () => {
     expect(svg.getAttribute("viewBox")).toMatch(/^0 0 300 /);
 });
 
+test.each([
+    ["a vertical chart without the opt-in", {}],
+    ["an opted-in horizontal chart", { orientation: "horizontal", thinCategoryLabels: true }],
+])("relayout does nothing for %s", (_, options) => {
+    stubReducedMotion();
+    const host = makeTarget("b", { width: 300 });
+    const chart = new BarChart(host, options);
+    const svg = chart.draw(SAMPLE);
+    Object.defineProperty(host, "clientWidth", { value: 600 });
+
+    expect(chart.relayout()).toBe(false);
+    expect(svg.getAttribute("viewBox")).toMatch(/^0 0 300 /);
+});
+
 test("relayout keeps a held entrance and its existing tween, without replaying it", () => {
     const host = makeTarget("b", { width: 300 });
     const chart = new BarChart(host, { animateOnReveal: true, thinCategoryLabels: true });

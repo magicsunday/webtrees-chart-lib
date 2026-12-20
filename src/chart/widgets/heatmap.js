@@ -270,7 +270,7 @@ export default class Heatmap extends BaseWidget {
             // The grid height follows cell width, preserving the fixed aspect
             // ratio even when a host is narrower than its label gutters. The
             // `- yPaddingInner` term cancels d3's band-step denominator, so the
-            // row height is exactly cellW / cellAspect at any row count.
+            // row height is exactly cellW / cellAspect from two rows on.
             const cellAspect = 1.4;
             const rowStep = cellW / cellAspect / (1 - yPaddingInner);
             const gridBottom = padTop + (rows.length - yPaddingInner) * rowStep;

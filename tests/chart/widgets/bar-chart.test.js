@@ -497,6 +497,17 @@ describe("BarChart — category label thinning", () => {
             Object.defineProperty(host, "clientWidth", { value: 1200 });
             chart.draw(rows);
             expect(tickLabels()).toEqual(rows.map((row) => row.label));
+
+            Object.defineProperty(host, "clientWidth", { value: 280 });
+            chart.draw(
+                rows.map((row) => ({ ...row, axisLabel: row.label.replace(" BCE", "\nBCE") })),
+            );
+            const firstTick = host.querySelector(".msc-bar-chart-x-axis .tick text");
+            expect(
+                [...firstTick.querySelectorAll("tspan")].map((line) => line.textContent),
+            ).toEqual(["Century 2", "BCE"]);
+            expect(firstTick.getAttribute("aria-label")).toBe("Century 2 BCE");
+            expect(tickLabels()).toHaveLength(3);
         } finally {
             restore();
         }
@@ -552,5 +563,104 @@ describe("BarChart — category label thinning", () => {
         } finally {
             restore();
         }
+    });
+});
+
+describe("BarChart — display-only axis labels", () => {
+    test("thins by the widest line of a caption, not by all lines joined", () => {
+        stubReducedMotion();
+        const host = makeTarget("b", { width: 300 });
+        // Each line is 60 wide and fits the band step of about 69.5, the joined text does not.
+        const restore = stubTextLength((text) => text.length * 6);
+        const rows = Array.from({ length: 4 }, (_, index) => ({
+            label: `Category ${index}`,
+            axisLabel: `Century ${index}a\nBefore era`,
+            value: index + 1,
+        }));
+
+        try {
+            new BarChart(host, { thinCategoryLabels: true }).draw(rows);
+            expect(host.querySelectorAll("g.msc-bar-chart-x-axis .tick")).toHaveLength(4);
+        } finally {
+            restore();
+        }
+    });
+
+    test("moves the axis rule below the second label line", () => {
+        stubReducedMotion();
+        const host = makeTarget();
+        const chart = new BarChart(host);
+        const ruleY = () =>
+            Number(host.querySelector(".msc-bar-chart-x-axis-rule").getAttribute("y1"));
+        chart.draw([{ label: "10th century BCE", value: 3 }]);
+        const singleLine = ruleY();
+
+        chart.draw([{ label: "10th century BCE", axisLabel: "10th century\nBCE", value: 3 }]);
+
+        // One extra line of 16.
+        expect(ruleY()).toBe(singleLine + 16);
+    });
+
+    test("grows the viewBox by the extra line so the caption stays inside it", () => {
+        stubReducedMotion();
+        const host = makeTarget();
+        const chart = new BarChart(host, { height: 240 });
+        const viewBoxHeight = () =>
+            Number(host.querySelector("svg").getAttribute("viewBox").split(" ")[3]);
+        chart.draw([{ label: "10th century BCE", value: 3 }]);
+        const singleLine = viewBoxHeight();
+
+        chart.draw([{ label: "10th century BCE", axisLabel: "10th century\nBCE", value: 3 }]);
+        const twoLines = viewBoxHeight();
+        chart.draw([{ label: "10th century BCE", axisLabel: "10th century\nBCE\n2nd", value: 3 }]);
+
+        expect(twoLines).toBeGreaterThan(singleLine);
+        expect(viewBoxHeight() - twoLines).toBe(twoLines - singleLine);
+    });
+
+    test("renders an explicit second line without changing the bar label or other ticks", () => {
+        stubReducedMotion();
+        const host = makeTarget();
+        const chart = new BarChart(host, { height: 84 });
+        const rows = [
+            { label: "10th century BCE", axisLabel: "10th century\nBCE", value: 3 },
+            { label: "1st century", value: 2 },
+        ];
+        chart.draw(rows.map(({ label, value }) => ({ label, value })));
+        const basePosition = host.querySelector(".msc-bar-chart-x-axis").getAttribute("transform");
+
+        chart.draw(rows);
+        expect(host.querySelector(".msc-bar-chart-x-axis").getAttribute("transform")).toBe(
+            basePosition,
+        );
+
+        const labels = host.querySelectorAll(".msc-bar-chart-x-axis .tick text");
+        expect([...labels[0].querySelectorAll("tspan")].map((line) => line.textContent)).toEqual([
+            "10th century",
+            "BCE",
+        ]);
+        const lines = [...labels[0].querySelectorAll("tspan")];
+        expect(lines.map((line) => line.getAttribute("x"))).toEqual(["0", "0"]);
+        expect(lines[0].hasAttribute("dy")).toBe(false);
+        expect(Number(lines[1].getAttribute("dy"))).toBeGreaterThan(0);
+        expect(labels[0].getAttribute("aria-label")).toBe("10th century BCE");
+        expect(labels[1].textContent).toBe("1st century");
+        expect(labels[1].querySelectorAll("tspan")).toHaveLength(0);
+        expect(barPaths().map((bar) => bar.getAttribute("aria-label"))).toEqual([
+            "10th century BCE: 3",
+            "1st century: 2",
+        ]);
+    });
+
+    test("keeps the canonical labels and the original tick shape on horizontal charts", () => {
+        stubReducedMotion();
+        const host = makeTarget();
+        new BarChart(host, { orientation: "horizontal" }).draw([
+            { label: "10th century BCE", axisLabel: "10th century\nBCE", value: 3 },
+        ]);
+
+        const tick = host.querySelector(".msc-bar-chart-y-axis .tick text");
+        expect(tick.textContent).toBe("10th century BCE");
+        expect(tick.querySelectorAll("tspan")).toHaveLength(0);
     });
 });

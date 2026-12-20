@@ -433,6 +433,79 @@ describe("BarChart — entry animation", () => {
     });
 });
 
+test("relayout moves the axis rule, the caption and the value labels like a fresh draw", () => {
+    stubReducedMotion();
+    const host = makeTarget("b", { width: 300 });
+    const options = { thinCategoryLabels: true, xLabel: "Century" };
+    const chart = new BarChart(host, options);
+    chart.draw(SAMPLE);
+    const geometry = () => [
+        host.querySelector(".msc-bar-chart-x-axis-rule").getAttribute("x2"),
+        host.querySelector(".msc-bar-chart-x-label").getAttribute("x"),
+        ...[...host.querySelectorAll(".msc-bar-chart-bar-value")].map((value) =>
+            value.getAttribute("x"),
+        ),
+    ];
+
+    Object.defineProperty(host, "clientWidth", { value: 600 });
+    expect(chart.relayout()).toBe(true);
+    const relaidOut = geometry();
+    chart.draw(SAMPLE);
+
+    expect(relaidOut).toEqual(geometry());
+});
+
+test("relayout leaves a chart that was removed from its host alone", () => {
+    stubReducedMotion();
+    const host = makeTarget("b", { width: 300 });
+    const chart = new BarChart(host, { thinCategoryLabels: true });
+    const svg = chart.draw(SAMPLE);
+    svg.remove();
+    Object.defineProperty(host, "clientWidth", { value: 600 });
+
+    expect(chart.relayout()).toBe(false);
+    expect(svg.getAttribute("viewBox")).toMatch(/^0 0 300 /);
+});
+
+test.each([
+    ["a vertical chart without the opt-in", {}],
+    ["an opted-in horizontal chart", { orientation: "horizontal", thinCategoryLabels: true }],
+])("relayout does nothing for %s", (_, options) => {
+    stubReducedMotion();
+    const host = makeTarget("b", { width: 300 });
+    const chart = new BarChart(host, options);
+    const svg = chart.draw(SAMPLE);
+    Object.defineProperty(host, "clientWidth", { value: 600 });
+
+    expect(chart.relayout()).toBe(false);
+    expect(svg.getAttribute("viewBox")).toMatch(/^0 0 300 /);
+});
+
+test("relayout keeps a held entrance and its existing tween, without replaying it", () => {
+    const host = makeTarget("b", { width: 300 });
+    const chart = new BarChart(host, { animateOnReveal: true, thinCategoryLabels: true });
+    const svg = chart.draw(SAMPLE);
+    const tweens = jest.spyOn(transition.prototype, "attrTween");
+
+    try {
+        Object.defineProperty(host, "clientWidth", { value: 600 });
+        expect(chart.relayout()).toBe(true);
+        expect(tweens).not.toHaveBeenCalled();
+        expect(barYSpan(barPaths()[0])).toBeLessThan(2);
+
+        chart.playEntry();
+        expect(tweens).toHaveBeenCalledTimes(2);
+        Object.defineProperty(host, "clientWidth", { value: 900 });
+        expect(chart.relayout()).toBe(true);
+        expect(tweens).toHaveBeenCalledTimes(2);
+        expect(host.querySelector("svg")).toBe(svg);
+        chart.playEntry();
+        expect(tweens).toHaveBeenCalledTimes(2);
+    } finally {
+        tweens.mockRestore();
+    }
+});
+
 describe("BarChart — brush", () => {
     test("brush:false (default) does NOT add a brush layer", () => {
         makeTarget();
@@ -444,6 +517,69 @@ describe("BarChart — brush", () => {
         makeTarget();
         new BarChart("#b", { brush: true }).draw(SAMPLE);
         expect(document.querySelector("#b svg .msc-bar-chart-bar-brush")).not.toBeNull();
+    });
+
+    test("drops a deferred resize when the selection handler draws again", async () => {
+        stubReducedMotion();
+        const host = makeTarget("b", { width: 300 });
+        const chart = new BarChart(host, { brush: true, thinCategoryLabels: true });
+        chart.draw(SAMPLE);
+        const overlay = host.querySelector(".msc-bar-chart-bar-brush .overlay");
+        host.addEventListener("selectionChanged", () => {
+            chart.draw(SAMPLE);
+            Object.defineProperty(host, "clientWidth", { value: 700 });
+        });
+        const mouse = (target, type, x) => {
+            target.dispatchEvent(
+                new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10, view: window }),
+            );
+        };
+
+        mouse(overlay, "mousedown", 20);
+        mouse(window, "mousemove", 130);
+        Object.defineProperty(host, "clientWidth", { value: 592 });
+        expect(chart.relayout()).toBe(false);
+        mouse(window, "mouseup", 130);
+        await Promise.resolve();
+
+        // The new drawing keeps the width it was drawn at until the caller asks.
+        expect(host.querySelector("svg").getAttribute("viewBox")).toMatch(/^0 0 592 /);
+    });
+
+    test("defers a resize during brushing and silently scales the completed selection", async () => {
+        stubReducedMotion();
+        const host = makeTarget("b", { width: 300 });
+        const chart = new BarChart(host, { brush: true, thinCategoryLabels: true });
+        const svg = chart.draw(SAMPLE);
+        const overlay = host.querySelector(".msc-bar-chart-bar-brush .overlay");
+        const selection = host.querySelector(".msc-bar-chart-bar-brush .selection");
+        const changed = jest.fn();
+        host.addEventListener("selectionChanged", changed);
+        const mouse = (target, type, x) => {
+            target.dispatchEvent(
+                new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10, view: window }),
+            );
+        };
+
+        mouse(overlay, "mousedown", 20);
+        mouse(window, "mousemove", 130);
+        Object.defineProperty(host, "clientWidth", { value: 592 });
+        expect(chart.relayout()).toBe(false);
+        expect(svg.getAttribute("viewBox")).toMatch(/^0 0 300 /);
+        mouse(window, "mouseup", 130);
+        expect(changed).toHaveBeenCalledTimes(1);
+        expect(changed.mock.calls[0][0].detail.labels).toEqual(["0-9", "10-19"]);
+
+        await Promise.resolve();
+        expect(host.querySelector("svg")).toBe(svg);
+        expect(svg.getAttribute("viewBox")).toMatch(/^0 0 592 /);
+        expect(overlay.getAttribute("width")).toBe("584");
+        expect(selection.getAttribute("x")).toBe("40");
+        expect(selection.getAttribute("width")).toBe("220");
+        expect(changed).toHaveBeenCalledTimes(1);
+
+        chart.draw([]);
+        expect(chart.relayout()).toBe(false);
     });
 });
 
@@ -481,7 +617,7 @@ describe("BarChart — category label thinning", () => {
             [...host.querySelectorAll("g.msc-bar-chart-x-axis .tick text")].map(
                 (tick) => tick.textContent,
             );
-        const restore = stubTextLength(() => 75);
+        const restore = stubTextLength(() => (host.clientWidth === 0 ? 0 : 75));
 
         try {
             new BarChart(host).draw(rows);
@@ -494,11 +630,26 @@ describe("BarChart — category label thinning", () => {
                 rows.map((row) => `${row.label}: ${row.value}`),
             );
 
+            const svg = host.querySelector("svg");
+            const bars = barPaths();
+            const firstPath = bars[0].getAttribute("d");
+            bars[0].focus();
+
             Object.defineProperty(host, "clientWidth", { value: 1200 });
-            chart.draw(rows);
+            expect(chart.relayout()).toBe(true);
+            expect(chart.relayout()).toBe(false);
+            expect(host.querySelector("svg")).toBe(svg);
+            expect(svg.getAttribute("viewBox")).toMatch(/^0 0 1200 /);
+            expect(barPaths()).toEqual(bars);
+            expect(document.activeElement).toBe(bars[0]);
+            expect(bars[0].getAttribute("d")).not.toBe(firstPath);
             expect(tickLabels()).toEqual(rows.map((row) => row.label));
 
             Object.defineProperty(host, "clientWidth", { value: 280 });
+            expect(chart.relayout()).toBe(true);
+            expect(bars[0].getAttribute("d")).toBe(firstPath);
+            expect(tickLabels()).toEqual(["Century 2 BCE", "Century 6 BCE", "Century 10 BCE"]);
+
             chart.draw(
                 rows.map((row) => ({ ...row, axisLabel: row.label.replace(" BCE", "\nBCE") })),
             );
@@ -508,6 +659,17 @@ describe("BarChart — category label thinning", () => {
             ).toEqual(["Century 2", "BCE"]);
             expect(firstTick.getAttribute("aria-label")).toBe("Century 2 BCE");
             expect(tickLabels()).toHaveLength(3);
+
+            // A hidden draw has no measurement. Recheck on reveal even if
+            // the now-measurable width equals the previous fallback.
+            Object.defineProperty(host, "clientWidth", { value: 0 });
+            chart.draw(rows);
+            expect(chart.relayout()).toBe(false);
+            expect(tickLabels()).toHaveLength(12);
+            Object.defineProperty(host, "clientWidth", { value: 600 });
+            expect(chart.relayout()).toBe(true);
+            // The twelfth label would stick out on the right.
+            expect(tickLabels()).toHaveLength(5);
         } finally {
             restore();
         }

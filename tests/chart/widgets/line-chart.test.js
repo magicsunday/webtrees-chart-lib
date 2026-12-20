@@ -523,6 +523,55 @@ describe("LineChart — display-only axis labels", () => {
         ).toEqual(["toString", "", "Last"]);
         expect(document.querySelector(axis)?.getAttribute("transform")).toBe(originalPosition);
     });
+
+    test.each([
+        ["null", null, "0"],
+        ["an array", ["Overridden"], "0"],
+        ["a non-string value", { Births: 7 }, "Births"],
+    ])("keeps the category caption when axisLabels is %s", (_, axisLabels, category) => {
+        makeTarget();
+
+        new LineChart("#l").draw({
+            categories: [category],
+            axisLabels,
+            series: [{ name: "Births", values: [12] }],
+        });
+
+        expect(document.querySelector("#l .msc-line-chart-x-axis .tick text")?.textContent).toBe(
+            category,
+        );
+    });
+});
+
+describe("LineChart — multiline tick geometry", () => {
+    test("keeps the first line on the single-line baseline and moves the caption down", () => {
+        makeTarget();
+        const chart = new LineChart("#l", { xLabel: "Year" });
+        const series = [{ name: "Births", values: [12, 18] }];
+        const captionOffset = () => {
+            const axis = document.querySelector("#l .msc-line-chart-x-axis");
+            const axisY = Number(/,\s*([\d.]+)\)/.exec(axis?.getAttribute("transform") ?? "")?.[1]);
+            return (
+                Number(document.querySelector("#l .msc-line-chart-x-label")?.getAttribute("y")) -
+                axisY
+            );
+        };
+
+        chart.draw({ categories: ["21st", "20th"], series });
+        const singleLineOffset = captionOffset();
+
+        chart.draw({ categories: ["21st century\nBCE", "20th"], series });
+
+        const tick = document.querySelector("#l .msc-line-chart-x-axis .tick text");
+        const lines = [...(tick?.querySelectorAll("tspan") ?? [])];
+        expect(lines.map((line) => line.getAttribute("x"))).toEqual(["0", "0"]);
+        // The first tspan replaces the text's own dy, so it has to repeat d3's offset.
+        expect(lines[0]?.getAttribute("dy")).toBe(tick?.getAttribute("dy"));
+        const secondLineDy = Number(lines[1]?.getAttribute("dy"));
+        expect(secondLineDy).toBeGreaterThan(0);
+        expect(captionOffset() - singleLineOffset).toBe(secondLineDy);
+        expect(tick?.getAttribute("aria-label")).toBe("21st century BCE");
+    });
 });
 
 describe("LineChart — axis captions", () => {

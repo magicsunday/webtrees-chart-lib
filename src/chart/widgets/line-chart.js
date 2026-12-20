@@ -388,7 +388,9 @@ export default class LineChart extends BaseWidget {
                     .data(lines)
                     .join("tspan")
                     .attr("x", 0)
-                    .attr("dy", (_, index) => (index === 0 ? 0 : tickLineHeight))
+                    // The first tspan's dy replaces the text's own, so it repeats
+                    // the baseline offset of d3-axis.
+                    .attr("dy", (_, index) => (index === 0 ? "0.71em" : tickLineHeight))
                     .text((line) => line);
             });
         }

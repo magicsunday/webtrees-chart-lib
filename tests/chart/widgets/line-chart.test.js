@@ -406,6 +406,61 @@ describe("LineChart — perPointTooltip opt-in", () => {
     });
 });
 
+describe("LineChart — explicit multiline category labels", () => {
+    test("wraps a visible tick while keeping its point title and tooltip on one line", () => {
+        makeTarget();
+        const chart = new LineChart("#l", { xLabel: "Year" });
+        chart.draw(SINGLE_SAMPLE);
+        const selector = "#l .msc-line-chart-x-axis";
+        const oldAxisPosition = document.querySelector(selector)?.getAttribute("transform");
+
+        chart.draw({
+            categories: ["21st century\r\nBCE", "20th century"],
+            series: [{ name: "Births", values: [12, 18] }],
+        });
+
+        const ticks = document.querySelectorAll(`${selector} .tick text`);
+        expect(
+            Array.from(ticks[0]?.querySelectorAll("tspan") ?? [], (part) => part.textContent),
+        ).toEqual(["21st century", "BCE"]);
+        expect(ticks[1]?.querySelector("tspan")).toBeNull();
+        expect(ticks[1]?.textContent).toBe("20th century");
+        expect(document.querySelector(selector)?.getAttribute("transform")).not.toBe(
+            oldAxisPosition,
+        );
+
+        const point = document.querySelector("#l .msc-line-chart-point");
+        expect(point?.getAttribute("aria-label")).toBe("21st century BCE: 12");
+        point?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        expect(document.querySelector(".msc-chart-tooltip")?.textContent).toContain(
+            "21st century BCE",
+        );
+    });
+
+    test("a hidden tick does not reserve a second line or replace a custom tooltip label", () => {
+        makeTarget();
+        const chart = new LineChart("#l", { xLabelEvery: 2 });
+        chart.draw(SINGLE_SAMPLE);
+        const selector = "#l .msc-line-chart-x-axis";
+        const oldAxisPosition = document.querySelector(selector)?.getAttribute("transform");
+
+        chart.draw({
+            categories: ["19th century", "20th century\nBCE", "21st century"],
+            series: [
+                { name: "Births", values: [12, 18, 22], tooltipLabels: ["", "Custom header", ""] },
+            ],
+        });
+
+        expect(document.querySelector(`${selector} .tick tspan`)).toBeNull();
+        expect(document.querySelector(selector)?.getAttribute("transform")).toBe(oldAxisPosition);
+        const point = document.querySelectorAll("#l .msc-line-chart-point")[1];
+        point?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        expect(document.querySelector(".msc-chart-tooltip")?.textContent).toContain(
+            "Custom header",
+        );
+    });
+});
+
 describe("LineChart — axis captions", () => {
     test("xLabel option renders a centred caption below the x-axis", () => {
         // The caption sits in its own band below the tick labels —

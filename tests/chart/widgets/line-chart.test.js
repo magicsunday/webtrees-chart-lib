@@ -446,13 +446,32 @@ describe("LineChart — explicit multiline category labels", () => {
         const blanks = " ".repeat(200000);
         const started = performance.now();
         new LineChart("#l").draw({
-            categories: [`${blanks}x`, `${blanks}y`],
+            categories: [`${blanks}\nx`, `${blanks}\ny`],
             series: [{ name: "Births", values: [1, 2] }],
         });
 
         expect(document.querySelectorAll("#l .msc-line-chart-point")).toHaveLength(2);
-        // Quadratic matching would take many seconds here, a linear pass a few milliseconds.
+        // Quadratic matching takes far longer than this budget, a linear pass stays well inside it.
         expect(performance.now() - started).toBeLessThan(2000);
+    });
+
+    test("reads a tick and its point alike when a label has blank or trailing lines", () => {
+        makeTarget();
+        new LineChart("#l", { xLabel: "Year" }).draw({
+            categories: ["a \n\n b", "c\n", "d"],
+            series: [{ name: "Births", values: [1, 2, 3] }],
+        });
+
+        const ticks = [...document.querySelectorAll("#l .msc-line-chart-x-axis .tick text")];
+        expect(
+            [...(ticks[0]?.querySelectorAll("tspan") ?? [])].map((line) => line.textContent),
+        ).toEqual(["a", "b"]);
+        expect(ticks[0]?.getAttribute("aria-label")).toBe("a b");
+        // A trailing break leaves a single line, so it stacks nothing and reserves nothing.
+        expect(ticks[1]?.querySelectorAll("tspan")).toHaveLength(0);
+        const points = document.querySelectorAll("#l .msc-line-chart-point");
+        expect(points[0]?.getAttribute("aria-label")).toBe("a b: 1");
+        expect(points[1]?.getAttribute("aria-label")).toBe("c: 2");
     });
 
     test("wraps a visible tick while keeping its point title and tooltip on one line", () => {

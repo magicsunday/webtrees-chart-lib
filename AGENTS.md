@@ -99,6 +99,7 @@ the fix and watching the test fail is the way to show it.
 
 - Biome rules and the TypeScript base live in `magicsunday/coding-standard`, a `github:` devDependency pinned to an exact tag. `biome.json` and `tsconfig.json` only extend its base. Change a shared rule there and bump the pin, do not weaken it locally. `npm run ci:test:js:config` fails on a config that stops extending or weakens the base.
 - `@biomejs/biome` and `typescript` stay this repository's own devDependencies. Keep `$schema` in `biome.json` at the installed Biome version.
+- The `overrides` entry of `package.json` lifts the transitive development dependency `minimatch` to a patched major, because `jest` and `babel-plugin-istanbul` only accept an older one. Drop it once their own ranges reach a patched `minimatch`. It affects this repository's tooling only, the library ships no `minimatch`.
 - `tsconfig.json` carries no `paths` mapping. Biome reads it too, and a mapped bare import trips `useImportExtensions`.
 - `tsconfig.json` is the strict gate for type correctness. `tsconfig.dts.json` only emits declarations, and `tests/dts-emit.test.js` type-checks the emitted declarations under `noImplicitAny` like a strict consumer. A field carries `@type` and no `@private`, otherwise it is emitted without its type.
 - Under the strict base, narrow a value the checker cannot prove with a JSDoc cast or read it through the widget's getter, never by changing runtime behaviour.

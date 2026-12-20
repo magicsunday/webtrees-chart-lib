@@ -409,6 +409,31 @@ describe("BarChart — entry animation", () => {
     });
 });
 
+test("relayout keeps a held entrance and its existing tween, without replaying it", () => {
+    const host = makeTarget("b", { width: 300 });
+    const chart = new BarChart(host, { animateOnReveal: true, thinCategoryLabels: true });
+    const svg = chart.draw(SAMPLE);
+    const tweens = jest.spyOn(transition.prototype, "attrTween");
+
+    try {
+        Object.defineProperty(host, "clientWidth", { value: 600 });
+        expect(chart.relayout()).toBe(true);
+        expect(tweens).not.toHaveBeenCalled();
+        expect(barYSpan(barPaths()[0])).toBeLessThan(2);
+
+        chart.playEntry();
+        expect(tweens).toHaveBeenCalledTimes(2);
+        Object.defineProperty(host, "clientWidth", { value: 900 });
+        expect(chart.relayout()).toBe(true);
+        expect(tweens).toHaveBeenCalledTimes(2);
+        expect(host.querySelector("svg")).toBe(svg);
+        chart.playEntry();
+        expect(tweens).toHaveBeenCalledTimes(2);
+    } finally {
+        tweens.mockRestore();
+    }
+});
+
 describe("BarChart — brush", () => {
     test("brush:false (default) does NOT add a brush layer", () => {
         makeTarget();
@@ -420,6 +445,42 @@ describe("BarChart — brush", () => {
         makeTarget();
         new BarChart("#b", { brush: true }).draw(SAMPLE);
         expect(document.querySelector("#b svg .msc-bar-chart-bar-brush")).not.toBeNull();
+    });
+
+    test("defers a resize during brushing and silently scales the completed selection", async () => {
+        stubReducedMotion();
+        const host = makeTarget("b", { width: 300 });
+        const chart = new BarChart(host, { brush: true, thinCategoryLabels: true });
+        const svg = chart.draw(SAMPLE);
+        const overlay = host.querySelector(".msc-bar-chart-bar-brush .overlay");
+        const selection = host.querySelector(".msc-bar-chart-bar-brush .selection");
+        const changed = jest.fn();
+        host.addEventListener("selectionChanged", changed);
+        const mouse = (target, type, x) => {
+            target.dispatchEvent(
+                new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10, view: window }),
+            );
+        };
+
+        mouse(overlay, "mousedown", 20);
+        mouse(window, "mousemove", 130);
+        Object.defineProperty(host, "clientWidth", { value: 592 });
+        expect(chart.relayout()).toBe(false);
+        expect(svg.getAttribute("viewBox")).toMatch(/^0 0 300 /);
+        mouse(window, "mouseup", 130);
+        expect(changed).toHaveBeenCalledTimes(1);
+        expect(changed.mock.calls[0][0].detail.labels).toEqual(["0-9", "10-19"]);
+
+        await Promise.resolve();
+        expect(host.querySelector("svg")).toBe(svg);
+        expect(svg.getAttribute("viewBox")).toMatch(/^0 0 592 /);
+        expect(overlay.getAttribute("width")).toBe("584");
+        expect(selection.getAttribute("x")).toBe("40");
+        expect(selection.getAttribute("width")).toBe("220");
+        expect(changed).toHaveBeenCalledTimes(1);
+
+        chart.draw([]);
+        expect(chart.relayout()).toBe(false);
     });
 });
 
@@ -463,7 +524,7 @@ describe("BarChart — category label thinning", () => {
         );
         Object.defineProperty(SVGElement.prototype, "getComputedTextLength", {
             configurable: true,
-            value: () => 75,
+            value: () => (host.clientWidth === 0 ? 0 : 75),
         });
 
         try {
@@ -477,11 +538,26 @@ describe("BarChart — category label thinning", () => {
                 rows.map((row) => `${row.label}: ${row.value}`),
             );
 
+            const svg = host.querySelector("svg");
+            const bars = barPaths();
+            const firstPath = bars[0].getAttribute("d");
+            bars[0].focus();
+
             Object.defineProperty(host, "clientWidth", { value: 1200 });
-            chart.draw(rows);
+            expect(chart.relayout()).toBe(true);
+            expect(chart.relayout()).toBe(false);
+            expect(host.querySelector("svg")).toBe(svg);
+            expect(svg.getAttribute("viewBox")).toMatch(/^0 0 1200 /);
+            expect(barPaths()).toEqual(bars);
+            expect(document.activeElement).toBe(bars[0]);
+            expect(bars[0].getAttribute("d")).not.toBe(firstPath);
             expect(tickLabels()).toEqual(rows.map((row) => row.label));
 
             Object.defineProperty(host, "clientWidth", { value: 280 });
+            expect(chart.relayout()).toBe(true);
+            expect(bars[0].getAttribute("d")).toBe(firstPath);
+            expect(tickLabels()).toEqual(["Century 1 BCE", "Century 5 BCE", "Century 9 BCE"]);
+
             chart.draw(
                 rows.map((row) => ({ ...row, axisLabel: row.label.replace(" BCE", "\nBCE") })),
             );
@@ -491,6 +567,16 @@ describe("BarChart — category label thinning", () => {
             ).toEqual(["Century 1", "BCE"]);
             expect(firstTick.getAttribute("aria-label")).toBe("Century 1 BCE");
             expect(tickLabels()).toHaveLength(3);
+
+            // A hidden draw has no measurement. Recheck on reveal even if
+            // the now-measurable width equals the previous fallback.
+            Object.defineProperty(host, "clientWidth", { value: 0 });
+            chart.draw(rows);
+            expect(chart.relayout()).toBe(false);
+            expect(tickLabels()).toHaveLength(12);
+            Object.defineProperty(host, "clientWidth", { value: 600 });
+            expect(chart.relayout()).toBe(true);
+            expect(tickLabels()).toHaveLength(6);
         } finally {
             if (measureDescriptor === undefined) {
                 Reflect.deleteProperty(SVGElement.prototype, "getComputedTextLength");

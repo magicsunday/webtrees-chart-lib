@@ -461,6 +461,70 @@ describe("LineChart — explicit multiline category labels", () => {
     });
 });
 
+describe("LineChart — display-only axis labels", () => {
+    test("wraps a translated tick without changing its category identity or tooltip", () => {
+        makeTarget();
+        const chart = new LineChart("#l", { xLabel: "Year" });
+        const categories = ["2. Jahrhundert v. u. Z.", "第二世纪", "1. Jahrhundert"];
+        const series = [
+            { name: "Births", values: [12, 18, 22], tooltipLabels: ["", "Custom header", ""] },
+        ];
+        chart.draw({ categories, series });
+        const axis = "#l .msc-line-chart-x-axis";
+        const originalPosition = document.querySelector(axis)?.getAttribute("transform");
+
+        chart.draw({
+            categories,
+            axisLabels: {
+                "2. Jahrhundert v. u. Z.": "2. Jh.\nv. u. Z.",
+                第二世纪: "公元前\n第二世纪",
+                "1. Jahrhundert": "1. Jh.",
+            },
+            series,
+        });
+
+        const ticks = [...document.querySelectorAll(`${axis} .tick text`)];
+        expect(
+            ticks
+                .slice(0, 2)
+                .map((tick) => [...tick.querySelectorAll("tspan")].map((line) => line.textContent)),
+        ).toEqual([
+            ["2. Jh.", "v. u. Z."],
+            ["公元前", "第二世纪"],
+        ]);
+        expect(ticks[2]?.textContent).toBe("1. Jh.");
+        expect(document.querySelector(axis)?.getAttribute("transform")).not.toBe(originalPosition);
+
+        const points = document.querySelectorAll("#l .msc-line-chart-point");
+        expect(points[0]?.getAttribute("aria-label")).toBe("2. Jahrhundert v. u. Z.: 12");
+        points[0]?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        expect(document.querySelector(".msc-chart-tooltip")?.textContent).toContain(
+            "2. Jahrhundert v. u. Z.",
+        );
+        points[1]?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        expect(document.querySelector(".msc-chart-tooltip")?.textContent).toContain(
+            "Custom header",
+        );
+    });
+
+    test("ignores missing, malformed and thinned overrides without reserving space", () => {
+        makeTarget();
+        const chart = new LineChart("#l", { xLabelEvery: 2 });
+        const categories = ["toString", "Hidden", "Last"];
+        const series = [{ name: "Births", values: [12, 18, 22] }];
+        chart.draw({ categories, series });
+        const axis = "#l .msc-line-chart-x-axis";
+        const originalPosition = document.querySelector(axis)?.getAttribute("transform");
+
+        chart.draw({ categories, axisLabels: { Hidden: "Hidden\nSecond line", Last: "" }, series });
+
+        expect(
+            [...document.querySelectorAll(`${axis} .tick text`)].map((tick) => tick.textContent),
+        ).toEqual(["toString", "", "Last"]);
+        expect(document.querySelector(axis)?.getAttribute("transform")).toBe(originalPosition);
+    });
+});
+
 describe("LineChart — axis captions", () => {
     test("xLabel option renders a centred caption below the x-axis", () => {
         // The caption sits in its own band below the tick labels —

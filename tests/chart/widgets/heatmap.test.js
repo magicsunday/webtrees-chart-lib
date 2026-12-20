@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 
 import Heatmap from "src/chart/widgets/heatmap.js";
 import { targetMaker } from "../../support/make-target.js";
-import { stubReducedMotion } from "../../support/match-media.js";
+import { stubMotionAllowed, stubReducedMotion } from "../../support/match-media.js";
 
 // Reduced motion makes _runEntry jump to the final keyframe synchronously, so
 // cell opacity is asserted without waiting on a d3 transition (which throws
@@ -328,5 +328,94 @@ describe("Heatmap — explicit relayout", () => {
         widget.width = 640;
         expect(widget.relayout()).toBe(false);
         expect(host.querySelector(".chart-empty-state")).not.toBeNull();
+    });
+});
+
+describe("Heatmap — relayout guards and geometry", () => {
+    /**
+     * @param {Element} element
+     * @param {number}  width
+     */
+    const resize = (element, width) => {
+        Object.defineProperty(element, "clientWidth", { configurable: true, value: width });
+    };
+
+    /**
+     * @param {Element} mark
+     * @param {string}  name
+     *
+     * @returns {number}
+     */
+    const read = (mark, name) => Number(mark.getAttribute(name));
+
+    test("keeps the cell aspect, fits the viewBox to the grid and moves every label with it", () => {
+        const host = makeTarget("h", { width: 820 });
+        const widget = new Heatmap(host, {});
+        const grid = widget.draw(SAMPLE);
+
+        resize(host, 375);
+        expect(widget.relayout()).toBe(true);
+
+        const cells = [...grid.querySelectorAll("rect")];
+        const [first, last] = [cells[0], cells[cells.length - 1]];
+        const cellWidth = read(first, "width");
+        const cellHeight = read(first, "height");
+        const viewBox = grid.querySelector("svg").getAttribute("viewBox").split(" ").map(Number);
+
+        expect(cellWidth / cellHeight).toBeCloseTo(1.4);
+        expect(read(last, "x") + cellWidth).toBeCloseTo(375 - widget.margin.right);
+        expect(viewBox[3]).toBeCloseTo(read(last, "y") + cellHeight + widget.margin.bottom);
+
+        const rowLabels = [...grid.querySelectorAll(".msc-heatmap-row")];
+        expect(rowLabels.map((label) => read(label, "y"))).toEqual(
+            [cells[0], cells[SAMPLE.cols.length]].map((cell) => read(cell, "y") + cellHeight / 2),
+        );
+        const values = [...grid.querySelectorAll(".msc-heatmap-value")];
+        values.forEach((value, index) => {
+            expect(read(value, "x")).toBeCloseTo(read(cells[index], "x") + cellWidth / 2);
+            expect(read(value, "y")).toBeCloseTo(read(cells[index], "y") + cellHeight / 2);
+        });
+    });
+
+    test("collapses the grid instead of mirroring it on a host narrower than the gutters", () => {
+        const host = makeTarget("h", { width: 820 });
+        const widget = new Heatmap(host, {});
+        const grid = widget.draw(SAMPLE);
+
+        resize(host, 40);
+        expect(widget.relayout()).toBe(true);
+
+        for (const cell of grid.querySelectorAll("rect")) {
+            expect(read(cell, "x")).toBe(widget.margin.left);
+            expect(read(cell, "width")).toBe(0);
+            expect(read(cell, "height")).toBe(0);
+        }
+    });
+
+    test("leaves a detached grid untouched", () => {
+        const host = makeTarget("h", { width: 820 });
+        const widget = new Heatmap(host, {});
+        const svg = widget.draw(SAMPLE).querySelector("svg");
+        const viewBox = svg.getAttribute("viewBox");
+
+        host.remove();
+        resize(host, 375);
+
+        expect(widget.relayout()).toBe(false);
+        expect(svg.getAttribute("viewBox")).toBe(viewBox);
+    });
+
+    test("keeps a pending entrance held", () => {
+        stubMotionAllowed();
+        const host = makeTarget("h", { width: 820 });
+        const widget = new Heatmap(host, { animateOnReveal: true });
+        const grid = widget.draw(SAMPLE);
+
+        resize(host, 375);
+        expect(widget.relayout()).toBe(true);
+
+        for (const cell of grid.querySelectorAll("rect")) {
+            expect(cell.style.fillOpacity).toBe("0");
+        }
     });
 });

@@ -60,7 +60,7 @@ const labelLines = (label) =>
 const singleLineLabel = (label) => (/[\r\n]/.test(label) ? labelLines(label).join(" ") : label);
 
 /**
- * Height of one stacked tick line in px, matching the default axis font size.
+ * Distance in px between the baselines of stacked tick lines.
  */
 const TICK_LINE_HEIGHT = 14;
 

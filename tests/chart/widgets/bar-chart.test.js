@@ -639,6 +639,10 @@ describe("BarChart — display-only axis labels", () => {
             "10th century",
             "BCE",
         ]);
+        const lines = [...labels[0].querySelectorAll("tspan")];
+        expect(lines.map((line) => line.getAttribute("x"))).toEqual(["0", "0"]);
+        expect(lines[0].hasAttribute("dy")).toBe(false);
+        expect(Number(lines[1].getAttribute("dy"))).toBeGreaterThan(0);
         expect(labels[0].getAttribute("aria-label")).toBe("10th century BCE");
         expect(labels[1].textContent).toBe("1st century");
         expect(labels[1].querySelectorAll("tspan")).toHaveLength(0);

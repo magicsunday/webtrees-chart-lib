@@ -276,3 +276,57 @@ describe("Heatmap — detached host fallback", () => {
         expect(el.querySelector("svg").getAttribute("viewBox").split(" ")[2]).toBe("720");
     });
 });
+
+describe("Heatmap — explicit relayout", () => {
+    test("resizes the existing cells and labels without changing their opacity or accessible chart name", () => {
+        const host = makeTarget("h", { width: 820 });
+        const widget = new Heatmap(host, { ariaLabel: "Counts by period and month" });
+        const grid = widget.draw(SAMPLE);
+        const svg = grid.querySelector("svg");
+        const cell = grid.querySelector("rect");
+        const label = grid.querySelector(".msc-heatmap-col");
+        const value = grid.querySelector(".msc-heatmap-value");
+        const opacity = cell.style.fillOpacity;
+        const oldWidth = Number(cell.getAttribute("width"));
+
+        Object.defineProperty(host, "clientWidth", { configurable: true, value: 375 });
+        expect(widget.relayout()).toBe(true);
+        expect(svg.getAttribute("viewBox").startsWith("0 0 375 ")).toBe(true);
+        expect(svg.getAttribute("aria-label")).toBe("Counts by period and month");
+        expect(host.querySelector("svg")).toBe(svg);
+        expect(grid.querySelector("rect")).toBe(cell);
+        expect(grid.querySelector(".msc-heatmap-col")).toBe(label);
+        expect(grid.querySelector(".msc-heatmap-value")).toBe(value);
+        expect(cell.style.fillOpacity).toBe(opacity);
+        expect(Number(cell.getAttribute("width"))).toBeLessThan(oldWidth);
+        expect(Number(label.getAttribute("x"))).toBeCloseTo(
+            Number(cell.getAttribute("x")) + Number(cell.getAttribute("width")) / 2,
+        );
+        expect(value.getAttribute("x")).toBe(label.getAttribute("x"));
+
+        expect(widget.relayout()).toBe(false);
+    });
+
+    test("respects explicit width, ignores a hidden host and forgets the grid on an empty draw", () => {
+        const host = makeTarget("h", { width: 720 });
+        const widget = new Heatmap(host, { width: 640 });
+        const grid = widget.draw(SAMPLE);
+        const svg = grid.querySelector("svg");
+
+        Object.defineProperty(host, "clientWidth", { configurable: true, value: 375 });
+        expect(widget.relayout()).toBe(false);
+        Object.defineProperty(host, "clientWidth", { configurable: true, value: 0 });
+        widget.width = 480;
+        expect(widget.relayout()).toBe(false);
+        expect(svg.getAttribute("viewBox").startsWith("0 0 640 ")).toBe(true);
+
+        Object.defineProperty(host, "clientWidth", { configurable: true, value: 375 });
+        expect(widget.relayout()).toBe(true);
+        expect(svg.getAttribute("viewBox").startsWith("0 0 480 ")).toBe(true);
+
+        widget.draw(null);
+        widget.width = 640;
+        expect(widget.relayout()).toBe(false);
+        expect(host.querySelector(".chart-empty-state")).not.toBeNull();
+    });
+});

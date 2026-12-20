@@ -42,7 +42,8 @@ const DEFAULT_OPTIONS = {
  * carrying `data-iso` (the feature's resolved ISO code) and `data-count` (the
  * joined value, `0` when no row matched). With a shown `legendLabel` the svg
  * and the `div.msc-world-map-legend` below it sit in a `div.msc-world-map-frame`,
- * which is then the root, so the host's own layout cannot separate the two.
+ * which then replaces the svg as the element in the host, so the host's own
+ * layout cannot separate the two. `draw()` returns the svg in both cases.
  *
  * @author  Rico Sonntag <mail@ricosonntag.de>
  * @license https://opensource.org/licenses/GPL-3.0 GNU General Public License v3.0
@@ -86,8 +87,10 @@ export default class WorldMap extends BaseWidget {
 
     /**
      * The localized caption of the colour scale legend. An empty string shows no
-     * legend, and so does a draw that colours no country. The legend states raw
-     * counts, and its height counts against the widget's height. A host that
+     * legend, and so does a draw that colours no country. The legend states the
+     * lowest and highest count of the colour scale, which spans from zero to
+     * the count when all counts are equal, or to one when they are all zero. Its
+     * height counts against the widget's height. A host that
      * has no layout when it is drawn into (hidden or detached) cannot measure
      * the legend, so the widget then grows by the legend's height.
      *
@@ -250,9 +253,9 @@ export default class WorldMap extends BaseWidget {
         );
         const path = geoPath(projection);
 
-        // Without a legend the svg is appended to the host as before. Inside the
-        // frame it goes in front of the legend and is a block, so no baseline
-        // gap opens between the two.
+        // Without a legend the svg is appended to the host. Inside the frame it
+        // goes in front of the legend and is a block, so no baseline gap opens
+        // between the two.
         const framed = root !== this.target;
         const svgParent = select(root);
         const svg = (framed ? svgParent.insert("svg", ":first-child") : svgParent.append("svg"))

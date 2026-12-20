@@ -100,6 +100,51 @@ describe("WorldMap — empty + null states", () => {
     });
 });
 
+describe("WorldMap — scale legend", () => {
+    test("samples the actual scale, including a domain endpoint without a rendered polygon", () => {
+        const target = makeTarget();
+        const widget = new WorldMap(target, {
+            geojson: FAKE_GEO,
+            accent: "#214c90",
+            legendLabel: "Records",
+        });
+        widget.draw([
+            { code: "DE", count: 2 },
+            { code: "FR", count: 6 },
+            { code: "MC", count: 10 },
+        ]);
+
+        const legend = target.querySelector(".msc-world-map-legend");
+        const swatches = legend.querySelectorAll("span");
+        const [de, fr] = target.querySelectorAll("path");
+        const fills = [de.style.fill, fr.style.fill];
+
+        expect(legend.textContent).toBe("Records: 2–10");
+        expect(swatches[0].style.backgroundColor).toBe(fills[0]);
+        expect(swatches[2].style.backgroundColor).toBe(fills[1]);
+        expect(fills[0]).not.toBe(fills[1]);
+
+        widget.draw([
+            { code: "DE", count: 2 },
+            { code: "FR", count: 10 },
+        ]);
+        expect(target.querySelectorAll(".msc-world-map-legend")).toHaveLength(1);
+        expect(target.querySelector("path[data-iso='FR']").style.fill).toBe(
+            swatches[4].style.backgroundColor,
+        );
+
+        widget.draw([{ code: "MC", count: 10 }]);
+        expect(target.querySelector(".msc-world-map-legend")).toBeNull();
+    });
+
+    test("keeps the existing rendering unchanged unless a legend is requested", () => {
+        const target = makeTarget();
+        new WorldMap(target, { geojson: FAKE_GEO }).draw([{ code: "DE", count: 5 }]);
+        expect(target.querySelector(".msc-world-map-legend")).toBeNull();
+        expect(target.querySelector("svg.msc-world-map")).not.toBeNull();
+    });
+});
+
 describe("WorldMap — choropleth rendering", () => {
     test("renders one <path.msc-world-map-region> per geojson feature", () => {
         makeTarget();

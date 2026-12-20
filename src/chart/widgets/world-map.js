@@ -53,9 +53,13 @@ export default class WorldMap extends BaseWidget {
      *     geojson: object,
      *     projection?: ({fitSize: ((size: [number, number], object: object) => import("d3-geo").GeoProjection)})|undefined,
      *     accent?: string|undefined,
+     *     legendLabel?: string|undefined,
      *     width?: number|undefined,
      *     height?: number|undefined
      * }} options
+     * `legendLabel` is a localized caption for the optional colour scale.
+     * Values are raw counts; the legend is hidden if no country is coloured.
+     *
      * The inherited `emptyMessage` option is deliberately omitted: this widget
      * never renders the empty-state placeholder — `draw([])` keeps the map and
      * paints every feature with `emptyFill` — so an empty message has no effect.
@@ -150,7 +154,7 @@ export default class WorldMap extends BaseWidget {
      * @returns {SVGSVGElement|HTMLElement}
      */
     draw(data) {
-        this._clearRoot("svg.msc-world-map");
+        this._clearRoot(":is(svg.msc-world-map, .msc-world-map-legend)");
 
         // Unlike the other widgets, the map's geometry IS the
         // primary signal — readers expect to see the world even
@@ -173,6 +177,7 @@ export default class WorldMap extends BaseWidget {
         const colorDomain = extent(rows, (row) => row.count);
         // Distinct extent ends are only possible for a non-empty `rows`, so the
         // second arm always holds two numbers.
+        /** @type {[number, number]} */
         const domain =
             colorDomain[0] === colorDomain[1]
                 ? [0, colorDomain[1] || 1]
@@ -228,15 +233,22 @@ export default class WorldMap extends BaseWidget {
             .attr("data-iso", (feature) => upperIso(feature))
             .attr("data-count", (feature) => String(byIso.get(upperIso(feature))?.count ?? 0));
 
+        let hasColouredCountry = false;
         countries.each(
             /** @this {import("d3-selection").BaseType} */ function (feature) {
                 const row = byIso.get(upperIso(feature));
+                hasColouredCountry ||= row !== undefined;
                 // Every joined node is a `<path>` (see `.join("path")` above).
                 /** @type {SVGPathElement} */ (this).style.fill = row
                     ? color(row.count)
                     : emptyFill;
             },
         );
+
+        const { legendLabel } = this.options;
+        if (hasColouredCountry && typeof legendLabel === "string" && legendLabel.trim() !== "") {
+            appendLegend(this.target, legendLabel, domain, color);
+        }
 
         const tooltip = createChartTooltip();
 
@@ -271,6 +283,29 @@ export default class WorldMap extends BaseWidget {
             .on("mouseleave", () => tooltip.hide());
 
         return /** @type {SVGSVGElement} */ (svg.node());
+    }
+}
+
+/**
+ * Sample the very same scale that paints the polygons; do not infer endpoints
+ * from the map's rendered countries, since a row can lack a polygon.
+ *
+ * @param {HTMLElement} target
+ * @param {string} label
+ * @param {[number, number]} domain
+ * @param {import("d3-scale").ScaleSequential<string>} color
+ */
+function appendLegend(target, label, [low, high], color) {
+    const legend = select(target).append("div").attr("class", "msc-world-map-legend");
+    legend.append("div").text(`${label}: ${low.toLocaleString()}–${high.toLocaleString()}`);
+
+    const swatches = legend.append("div").attr("aria-hidden", "true").style("display", "flex");
+    for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
+        swatches
+            .append("span")
+            .style("flex", "1")
+            .style("height", "0.75em")
+            .style("background-color", color(low + (high - low) * fraction));
     }
 }
 

@@ -538,6 +538,30 @@ describe("LineChart — multiline tick geometry", () => {
         expect(captionOffset() - singleLineOffset).toBe(secondLineDy);
         expect(tick?.getAttribute("aria-label")).toBe("21st century BCE");
     });
+
+    test("reserves the height of the tallest visible multiline tick", () => {
+        makeTarget();
+        const chart = new LineChart("#l", { xLabel: "Year" });
+        const series = [{ name: "Births", values: [1, 2, 3] }];
+        const axisY = () =>
+            Number(
+                /,\s*([\d.]+)\)/.exec(
+                    document
+                        .querySelector("#l .msc-line-chart-x-axis")
+                        ?.getAttribute("transform") ?? "",
+                )?.[1],
+            );
+
+        chart.draw({ categories: ["a", "b", "c"], series });
+        const noBreak = axisY();
+        chart.draw({ categories: ["a\nb", "b", "c"], series });
+        const oneBreak = axisY();
+        chart.draw({ categories: ["a\nb", "b\nc\nd", "c"], series });
+        const twoBreaks = axisY();
+
+        expect(noBreak - oneBreak).toBeGreaterThan(0);
+        expect(noBreak - twoBreaks).toBe(2 * (noBreak - oneBreak));
+    });
 });
 
 describe("LineChart — axis captions", () => {

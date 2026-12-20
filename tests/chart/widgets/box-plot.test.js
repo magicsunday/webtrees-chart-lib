@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, test } from "@jest/globals";
+import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
 import BoxPlot from "src/chart/widgets/box-plot.js";
 import { targetMaker } from "../../support/make-target.js";
-import { stubReducedMotion } from "../../support/match-media.js";
+import { stubMotionAllowed, stubReducedMotion } from "../../support/match-media.js";
 
 afterEach(() => {
     document.body.innerHTML = "";
@@ -355,7 +355,6 @@ describe("BoxPlot — opt-in entrance", () => {
             const host = makeTarget();
             const widget = new BoxPlot(host, {
                 orientation,
-                animateEntry: true,
                 animateOnReveal: true,
             });
             const svg = widget.draw(data);
@@ -370,12 +369,62 @@ describe("BoxPlot — opt-in entrance", () => {
             expect(whisker.getAttribute(`${axis}1`)).toBe(median.getAttribute(axis));
             expect(whisker.getAttribute(`${axis}2`)).toBe(median.getAttribute(axis));
             expect(outlier.getAttribute("r")).toBe("0");
+            const cross = axis === "y" ? "x" : "y";
+            const caps = svg.querySelectorAll(".msc-box-plot-whisker-cap");
+            expect(caps).toHaveLength(2);
+            for (const cap of caps) {
+                // Collapsed onto the median point on both axes.
+                for (const end of ["1", "2"]) {
+                    expect(cap.getAttribute(`${axis}${end}`)).toBe(median.getAttribute(axis));
+                    expect(cap.getAttribute(`${cross}${end}`)).toBe(median.getAttribute(cross));
+                }
+            }
             expect(hit.getAttribute("aria-label")).toContain("1900s: Median 5.5");
 
             widget.playEntry();
             expect(host.querySelector("svg")).toBe(svg);
             expect(svg.querySelector(".msc-box-plot-box")).toBe(box);
             expect(svg.querySelector(".msc-box-plot-hover-target")).toBe(hit);
+        },
+    );
+
+    test.each(["vertical", "horizontal"])(
+        "ends the %s reveal on the immediately drawn geometry, outliers last",
+        async (orientation) => {
+            stubMotionAllowed();
+            const host = makeTarget();
+            // The constant cohort has no inter-quartile range, so its box only
+            // stays visible through the minimum size.
+            const cohorts = [...data, { category: "1910s", values: [5, 5, 5, 5] }];
+            const marks = (svg) =>
+                Array.from(
+                    svg.querySelectorAll(
+                        ".msc-box-plot-box, .msc-box-plot-whisker, .msc-box-plot-whisker-cap, .msc-box-plot-outlier",
+                    ),
+                    (node) =>
+                        Object.fromEntries(
+                            Array.from(node.attributes, ({ name, value }) => [name, value]),
+                        ),
+                );
+            const expected = marks(new BoxPlot(host, { orientation }).draw(cohorts));
+
+            const widget = new BoxPlot(host, { orientation, animateOnReveal: true });
+            const enter = jest.spyOn(widget, "_enter");
+            const svg = widget.draw(cohorts);
+            widget.playEntry();
+
+            const transitions = enter.mock.results.map(({ value }) => value);
+            const isOutlier = (transition) =>
+                transition.node().classList.contains("msc-box-plot-outlier");
+            const others = transitions.filter((transition) => !isOutlier(transition));
+            const outliers = transitions.find(isOutlier);
+            expect(outliers.delay()).toBeGreaterThanOrEqual(
+                Math.max(...others.map((transition) => transition.delay() + transition.duration())),
+            );
+
+            await Promise.all(transitions.map((transition) => transition.end()));
+
+            expect(marks(svg)).toEqual(expected);
         },
     );
 

@@ -378,6 +378,61 @@ describe("DivergingBarChart — rendering", () => {
 });
 
 describe("DivergingBarChart — picker interaction", () => {
+    test.each([100, 160])("reveals the pressed button inside a picker of width %i", (width) => {
+        const host = makeTarget();
+        let scrollLeft = 0;
+        const scrolls = [];
+        const picker = () => host.querySelector(".msc-diverging-bar-chart-picker");
+        const bounds = (left, size) => ({ left, right: left + size });
+        const chart = new DivergingBarChart(host, {
+            groupLabel: (group) => {
+                if (group === SAMPLE.groups[0]) {
+                    const element = picker();
+                    const buttons = [...element.querySelectorAll("button")];
+                    Object.defineProperties(element, {
+                        clientWidth: { value: width },
+                        scrollWidth: { value: 160 },
+                        getBoundingClientRect: { value: () => bounds(10, width) },
+                        scrollBy: {
+                            value: (options) => {
+                                scrolls.push(options);
+                                scrollLeft += options.left;
+                            },
+                        },
+                    });
+                    for (const [index, button] of buttons.entries()) {
+                        button.getBoundingClientRect = () =>
+                            bounds(10 + 80 * index - scrollLeft, 80);
+                    }
+                }
+                return group;
+            },
+        });
+
+        chart.draw(SAMPLE);
+        const [earlier, latest] = picker().querySelectorAll("button");
+        expect(latest.getAttribute("aria-pressed")).toBe("true");
+        expect(scrollLeft).toBe(160 - width);
+
+        // Native keyboard activation dispatches this same click. The widget
+        // must not change focus when updating the group or scrolling the picker.
+        latest.focus();
+        earlier.click();
+        expect(document.activeElement).toBe(latest);
+        expect(earlier.getAttribute("aria-pressed")).toBe("true");
+        expect(latest.getAttribute("aria-pressed")).toBe("false");
+        expect([...picker().querySelectorAll("button")]).toEqual([earlier, latest]);
+        expect(scrollLeft).toBe(0);
+        expect(scrolls).toEqual(
+            width < 160
+                ? [
+                      { left: 60, behavior: "instant" },
+                      { left: -60, behavior: "instant" },
+                  ]
+                : [],
+        );
+    });
+
     test("clicking a group button switches the pressed state", () => {
         makeTarget();
         new DivergingBarChart("#p", {}).draw(SAMPLE);

@@ -351,6 +351,14 @@ describe("SequenceChain — optional reveal", () => {
 
         expect(ring.style.opacity).toBe("0");
         expect(enter).not.toHaveBeenCalled();
+        // Nothing around the captions and links may be hidden while held.
+        for (const bead of beads) {
+            for (let node = bead; node !== null; node = node.parentElement) {
+                expect(node.style.opacity).toBe("");
+                expect(node.style.visibility).toBe("");
+                expect(node.style.display).toBe("");
+            }
+        }
         beads[0].focus();
         expect(document.activeElement).toBe(beads[0]);
 
@@ -363,6 +371,35 @@ describe("SequenceChain — optional reveal", () => {
         expect(
             Array.from(root.querySelectorAll("a.msc-sequence-chain-bead"), (bead) => bead.hash),
         ).toEqual(["#/item/0", "#/item/1"]);
+    });
+
+    test("draws the connectors at once unless a reveal is requested", () => {
+        stubMotionAllowed();
+        makeTarget();
+        const widget = new SequenceChain("#t", {});
+        const enter = jest.spyOn(widget, "_enter");
+        const ring = widget.draw({ items: sample(2) }).querySelector("svg.msc-sequence-chain-ring");
+
+        expect(ring.style.opacity).toBe("");
+        expect(enter).not.toHaveBeenCalled();
+    });
+
+    test("staggers the connectors and stops adding delay on a long chain", () => {
+        stubMotionAllowed();
+        makeTarget();
+        const widget = new SequenceChain("#t", { animateOnReveal: true });
+        const enter = jest.spyOn(widget, "_enter");
+        widget.draw({ items: sample(40) });
+        widget.playEntry();
+
+        const transition = enter.mock.results[0].value;
+        const delays = transition
+            .nodes()
+            .map((ring) => transition.filter((_, index, rings) => rings[index] === ring).delay());
+
+        expect(delays[1]).toBeGreaterThan(delays[0]);
+        expect(delays.at(-1)).toBe(delays.at(-2));
+        transition.selection().interrupt("sequence-connectors");
     });
 
     test("shows the connectors immediately under reduced motion even when reveal is requested", () => {

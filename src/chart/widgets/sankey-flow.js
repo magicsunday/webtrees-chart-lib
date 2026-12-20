@@ -262,8 +262,18 @@ export default class SankeyFlow extends BaseWidget {
                 return false;
             }
 
-            // d3-sankey reuses the graph's nodes and links, as do the
-            // existing event handlers and held or running entry transition.
+            // The layout keeps the graph's node and link objects, so the
+            // event handlers and a held or running entrance stay valid. The
+            // vertical positions are cleared first because d3-sankey reads
+            // them while relaxing the columns, and a stale value would make
+            // the result differ from a fresh layout.
+            for (const node of graph.nodes) {
+                const position = /** @type {{y0?: number|undefined, y1?: number|undefined}} */ (
+                    /** @type {unknown} */ (node)
+                );
+                position.y0 = undefined;
+                position.y1 = undefined;
+            }
             setExtent(nextWidth)(graph);
             width = nextWidth;
             paintGeometry();

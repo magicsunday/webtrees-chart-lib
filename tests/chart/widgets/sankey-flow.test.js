@@ -219,6 +219,38 @@ describe("SankeyFlow — relayout guards and repaint", () => {
         expect(after.every((mark, index) => mark === marks[index])).toBe(true);
     });
 
+    test("lays a graph with several nodes per column out as a fresh draw does in both directions", () => {
+        stubReducedMotion();
+        const flow = {
+            nodes: [0, 1, 2, 3, 4, 5].map((index) => ({ name: `Node ${index}` })),
+            links: [
+                [0, 3, 3],
+                [0, 4, 9],
+                [0, 5, 5],
+                [1, 4, 7],
+                [1, 5, 19],
+                [2, 4, 4],
+                [3, 5, 18],
+            ].map(([source, target, value]) => ({ source, target, value })),
+        };
+        const fresh = (width) =>
+            geometry(new SankeyFlow(makeTarget("k", { width, height: 360 }), {}).draw(flow));
+        const expectedNarrow = fresh(420);
+        const expectedWide = fresh(800);
+
+        const host = makeTarget("k", { width: 800, height: 360 });
+        const widget = new SankeyFlow(host, {});
+        const svg = widget.draw(flow);
+
+        resize(host, 420);
+        expect(widget.relayout()).toBe(true);
+        expect(geometry(svg)).toEqual(expectedNarrow);
+
+        resize(host, 800);
+        expect(widget.relayout()).toBe(true);
+        expect(geometry(svg)).toEqual(expectedWide);
+    });
+
     test("keeps a pending entrance held and playable", async () => {
         stubMotionAllowed();
         const host = makeTarget("k", { width: 800, height: 360 });

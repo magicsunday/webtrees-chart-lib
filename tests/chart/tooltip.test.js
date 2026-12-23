@@ -196,3 +196,90 @@ describe("createChartTooltip lifecycle", () => {
         expect(tooltip.element.parentElement).toBe(document.body);
     });
 });
+
+describe("createChartTooltip dismissal", () => {
+    const pointer = { clientX: 20, clientY: 30 };
+
+    let tooltip;
+
+    beforeEach(() => {
+        document.body.innerHTML = "";
+        tooltip = createChartTooltip();
+    });
+
+    const isVisible = () => tooltip.element.classList.contains("is-visible");
+
+    // jsdom has no PointerEvent, so the pointer type is set on a plain event.
+    const pressWith = (pointerType) => {
+        const event = new Event("pointerdown", { bubbles: true });
+        Object.defineProperty(event, "pointerType", { value: pointerType });
+        document.body.dispatchEvent(event);
+    };
+
+    test("scrolling the page closes a tooltip opened by a tap", () => {
+        tooltip.show(new MouseEvent("mouseover", pointer), "x");
+
+        window.dispatchEvent(new Event("scroll"));
+
+        expect(isVisible()).toBe(false);
+    });
+
+    test("scrolling a nested container closes it too", () => {
+        const container = document.createElement("div");
+        document.body.appendChild(container);
+        tooltip.show(new MouseEvent("mouseover", pointer), "x");
+
+        // A scroll event of an element does not bubble.
+        container.dispatchEvent(new Event("scroll"));
+
+        expect(isVisible()).toBe(false);
+    });
+
+    test("the next move on the same mark shows it again after a scroll", () => {
+        tooltip.show(new MouseEvent("mouseover", pointer), "x");
+        window.dispatchEvent(new Event("scroll"));
+
+        tooltip.move(new MouseEvent("mousemove", pointer));
+
+        expect(isVisible()).toBe(true);
+    });
+
+    test("a tooltip opened from keyboard focus survives the scroll into view", () => {
+        tooltip.show(pointer, "x");
+
+        window.dispatchEvent(new Event("scroll"));
+
+        expect(isVisible()).toBe(true);
+    });
+
+    test("a pointer tooltip after a keyboard one closes on scroll again", () => {
+        tooltip.show(pointer, "x");
+        tooltip.show(new MouseEvent("mouseover", pointer), "x");
+
+        window.dispatchEvent(new Event("scroll"));
+
+        expect(isVisible()).toBe(false);
+    });
+
+    test.each([
+        ["touch", false],
+        ["pen", false],
+        ["mouse", true],
+    ])("pressing with a %s leaves the tooltip visible: %s", (pointerType, expected) => {
+        tooltip.show(new MouseEvent("mouseover", pointer), "x");
+
+        pressWith(pointerType);
+
+        expect(isVisible()).toBe(expected);
+    });
+
+    test("further charts on the page add no second set of listeners", () => {
+        const onWindow = jest.spyOn(window, "addEventListener");
+
+        createChartTooltip();
+        createChartTooltip();
+
+        expect(onWindow).not.toHaveBeenCalled();
+        onWindow.mockRestore();
+    });
+});

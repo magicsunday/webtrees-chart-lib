@@ -93,6 +93,49 @@ export function tooltipLines(...parts) {
     return parts.filter((part) => part !== "" && part !== null && part !== undefined).join("<br>");
 }
 
+/** Marks an element whose dismissal listeners are bound already. */
+const DISMISS_BOUND = "mscTooltipDismissBound";
+
+/** Set while the tooltip was opened by keyboard focus; blur closes it then. */
+const KEYBOARD = "mscTooltipKeyboard";
+
+/**
+ * Close the shared tooltip when the page moves away under it. A touch tap opens
+ * the tooltip through the emulated `mouseover`, but no `mouseleave` follows when
+ * the reader scrolls on, so the fixed element would stay on screen.
+ *
+ * @param {HTMLDivElement} element The shared tooltip element.
+ */
+function bindDismissal(element) {
+    if (element.dataset[DISMISS_BOUND] === "true") {
+        return;
+    }
+    element.dataset[DISMISS_BOUND] = "true";
+
+    const dismiss = () => element.classList.remove("is-visible");
+
+    window.addEventListener(
+        "scroll",
+        () => {
+            // Focusing an off-screen mark scrolls it into view. Closing here
+            // would take the tooltip from a keyboard reader at once.
+            if (element.dataset[KEYBOARD] !== "true") {
+                dismiss();
+            }
+        },
+        { capture: true, passive: true },
+    );
+    document.addEventListener(
+        "pointerdown",
+        (event) => {
+            if (event.pointerType !== "mouse") {
+                dismiss();
+            }
+        },
+        { capture: true, passive: true },
+    );
+}
+
 /**
  * Build a follow-cursor chart tooltip that lives on `document.body` and uses
  * `position: fixed`. Sharing a single body-level element across every chart on
@@ -105,6 +148,10 @@ export function tooltipLines(...parts) {
  *
  * Show/move/hide clamp the tooltip to the viewport edges and flip above-cursor
  * / left-of-cursor when the preferred placement would overflow.
+ *
+ * A tooltip opened by a pointer closes when anything on the page scrolls and
+ * when a touch or pen goes down; `move` shows it again. One opened from
+ * keyboard focus (coordinates instead of an event) stays until `hide`.
  *
  * @returns {{
  *   element: HTMLDivElement,
@@ -123,9 +170,14 @@ export function createChartTooltip() {
         element.className = "msc-chart-tooltip";
         document.body.appendChild(element);
     }
+    bindDismissal(element);
 
     /** @param {MouseEvent | {clientX: number, clientY: number}} event */
     const move = (event) => {
+        // A dismissed tooltip has to come back while the pointer is still on
+        // the same mark: neither a second tap nor the first mouse move after a
+        // wheel scroll fires another `mouseover`.
+        element.classList.add("is-visible");
         const tooltipRect = element.getBoundingClientRect();
         const margin = 8;
         const viewportW = window.innerWidth;
@@ -161,7 +213,7 @@ export function createChartTooltip() {
      */
     const show = (event, html) => {
         element.innerHTML = html;
-        element.classList.add("is-visible");
+        element.dataset[KEYBOARD] = String(!(event instanceof Event));
         move(event);
     };
 

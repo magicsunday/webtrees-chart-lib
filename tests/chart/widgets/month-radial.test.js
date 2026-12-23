@@ -270,6 +270,32 @@ describe("MonthRadial — per-wedge sub captions", () => {
         expect(document.querySelector("#t text.msc-month-radial-sublab textPath")).not.toBeNull();
     });
 
+    test("a truncated sub including its ellipsis stays within its arc path", () => {
+        makeTarget();
+        // A browser drops the glyphs that lie off a text path, at both ends of a
+        // centred line, so a path shorter than the rendered text loses the first
+        // digit of a date.
+        const charWidth = 9;
+        window.SVGElement.prototype.getComputedTextLength = function () {
+            return (this.textContent ?? "").length * charWidth;
+        };
+        new MonthRadial("#t", {}).draw([{ label: "A", value: 5, sub: "20. Jan – 18. Feb" }]);
+
+        const text = document.querySelector("#t text.msc-month-radial-sublab textPath").textContent;
+        expect(text.endsWith("…")).toBe(true);
+
+        const [sub] = Array.from(document.querySelectorAll("#t defs path")).filter((path) =>
+            path.id.endsWith("-s"),
+        );
+        // `M x0,y0 A r,r,0,large,sweep,x1,y1`: the arc length from the chord.
+        const [x0, y0, r, , , , , x1, y1] = sub
+            .getAttribute("d")
+            .match(/-?[\d.]+/g)
+            .map(Number);
+        const arcLength = 2 * r * Math.asin(Math.hypot(x1 - x0, y1 - y0) / (2 * r));
+        expect(arcLength).toBeGreaterThanOrEqual(text.length * charWidth);
+    });
+
     test("labels without a sub are still curved — one arc + textPath per wedge, no sub-line", () => {
         makeTarget();
         new MonthRadial("#t", {}).draw(rows(6));

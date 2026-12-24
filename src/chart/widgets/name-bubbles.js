@@ -354,20 +354,20 @@ function clampCountFontSize(r) {
 }
 
 /**
- * Approximate average serif glyph width as a fraction of em. Used by the
+ * Approximate average glyph width of a name as a fraction of em. Used by the
  * chord-fit clamp so we don't have to ship a measurement canvas just to pick a
- * label size.
+ * label size. The consumer decides on the font, so the value covers a wide sans
+ * and not only a narrow serif.
  */
-const SERIF_GLYPH_RATIO = 0.55;
+const NAME_GLYPH_RATIO = 0.62;
 
 /**
- * Mono glyph ratio is wider — tabular-figure mono fonts ship a uniform `0.6 em`
- * per digit.
+ * Width of a digit as a fraction of em, uniform for tabular figures.
  */
-const MONO_GLYPH_RATIO = 0.6;
+const DIGIT_GLYPH_RATIO = 0.6;
 
 /**
- * Pick the largest serif font size that still fits the bubble's inner chord at
+ * Pick the largest font size that still fits the bubble's inner chord at
  * the label baseline (roughly the bubble diameter minus a 10 % margin). Returns
  * the radius-ceiling clamp when the label is short enough that the radius is
  * the binding constraint.
@@ -382,12 +382,12 @@ function fitNameFontSize(r, label) {
     if (typeof label !== "string" || label.length === 0) {
         return ceiling;
     }
-    const widthCap = chord / (label.length * SERIF_GLYPH_RATIO);
+    const widthCap = chord / (label.length * NAME_GLYPH_RATIO);
     return Math.max(11, Math.min(ceiling, widthCap));
 }
 
 /**
- * Same idea for the mono count caption — the chord cap is slightly tighter
+ * Same idea for the count caption — the chord cap is slightly tighter
  * (`0.8`) so the count never butts up against the bubble edge.
  *
  * @param {number} r
@@ -398,7 +398,7 @@ function fitCountFontSize(r, value) {
     const chord = r * 2 * 0.8;
     const ceiling = clampCountFontSize(r);
     const digits = String(value).length || 1;
-    const widthCap = chord / (digits * MONO_GLYPH_RATIO);
+    const widthCap = chord / (digits * DIGIT_GLYPH_RATIO);
     return Math.max(11, Math.min(ceiling, widthCap));
 }
 

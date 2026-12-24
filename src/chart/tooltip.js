@@ -93,6 +93,57 @@ export function tooltipLines(...parts) {
     return parts.filter((part) => part !== "" && part !== null && part !== undefined).join("<br>");
 }
 
+/** Marks an element whose dismissal listeners are bound already. */
+const DISMISS_BOUND = "mscTooltipDismissBound";
+
+/** Set while the tooltip was opened by keyboard focus; blur closes it then. */
+const KEYBOARD = "mscTooltipKeyboard";
+
+/** Set while the tooltip is closed by a scroll or a press and not by its mark. */
+const DISMISSED = "mscTooltipDismissed";
+
+/**
+ * Close the shared tooltip when the page moves away under it. A touch tap opens
+ * the tooltip through the emulated `mouseover`, but no `mouseleave` follows when
+ * the reader scrolls on, so the fixed element would stay on screen.
+ *
+ * @param {HTMLDivElement} element The shared tooltip element.
+ */
+function bindDismissal(element) {
+    if (element.dataset[DISMISS_BOUND] === "true") {
+        return;
+    }
+    element.dataset[DISMISS_BOUND] = "true";
+
+    const dismiss = () => {
+        if (element.classList.contains("is-visible")) {
+            element.classList.remove("is-visible");
+            element.dataset[DISMISSED] = "true";
+        }
+    };
+
+    window.addEventListener(
+        "scroll",
+        () => {
+            // Focusing an off-screen mark scrolls it into view. Closing here
+            // would take the tooltip from a keyboard reader at once.
+            if (element.dataset[KEYBOARD] !== "true") {
+                dismiss();
+            }
+        },
+        { capture: true, passive: true },
+    );
+    document.addEventListener(
+        "pointerdown",
+        (event) => {
+            if (event.pointerType !== "mouse") {
+                dismiss();
+            }
+        },
+        { capture: true, passive: true },
+    );
+}
+
 /**
  * Build a follow-cursor chart tooltip that lives on `document.body` and uses
  * `position: fixed`. Sharing a single body-level element across every chart on
@@ -105,6 +156,11 @@ export function tooltipLines(...parts) {
  *
  * Show/move/hide clamp the tooltip to the viewport edges and flip above-cursor
  * / left-of-cursor when the preferred placement would overflow.
+ *
+ * The tooltip closes when a touch or pen goes down and when anything on the
+ * page scrolls, and `move` shows it again. Scrolling keeps a tooltip opened from
+ * keyboard focus (coordinates instead of an event, while the focus is
+ * `:focus-visible`).
  *
  * @returns {{
  *   element: HTMLDivElement,
@@ -123,9 +179,23 @@ export function createChartTooltip() {
         element.className = "msc-chart-tooltip";
         document.body.appendChild(element);
     }
+    bindDismissal(element);
+
+    /** @param {boolean} isVisible */
+    const setVisible = (isVisible) => {
+        element.classList.toggle("is-visible", isVisible);
+        element.dataset[DISMISSED] = "false";
+    };
 
     /** @param {MouseEvent | {clientX: number, clientY: number}} event */
     const move = (event) => {
+        // A dismissed tooltip has to come back while the pointer is still on
+        // the same mark: neither a second tap nor the first mouse move after a
+        // wheel scroll fires another `mouseover`. One closed by `hide` stays
+        // closed, because its content may belong to another mark.
+        if (element.dataset[DISMISSED] === "true") {
+            setVisible(true);
+        }
         const tooltipRect = element.getBoundingClientRect();
         const margin = 8;
         const viewportW = window.innerWidth;
@@ -161,13 +231,16 @@ export function createChartTooltip() {
      */
     const show = (event, html) => {
         element.innerHTML = html;
-        element.classList.add("is-visible");
+        // A tap focuses the mark as well, and its focus handler passes coordinates
+        // too, so only a focus the browser shows as one counts as the keyboard.
+        const isKeyboard =
+            !(event instanceof Event) && document.activeElement?.matches(":focus-visible") === true;
+        element.dataset[KEYBOARD] = String(isKeyboard);
+        setVisible(true);
         move(event);
     };
 
-    const hide = () => {
-        element.classList.remove("is-visible");
-    };
+    const hide = () => setVisible(false);
 
     return { element, show, move, hide };
 }

@@ -272,7 +272,11 @@ export default class MonthRadial extends BaseWidget {
         const outerLineR = rOuter + ringGap + lineSpacing;
         const radPerSlice = (DEGREES_PER_SLICE * Math.PI) / 180;
         // Trim a little off each end so a label never touches its slice edges.
-        const arcGap = radPerSlice * 0.08;
+        const arcGap = radPerSlice * 0.04;
+        // The path itself runs on past the slice. A browser drops every glyph
+        // that lies off its text path, so a path as short as the label's space
+        // would cut the first characters of a line that is a little too long.
+        const arcOverhang = radPerSlice * 0.5;
         // Slice angles run 0 = top; d3-path arcs run 0 = +x axis, a −90° shift.
         const HALF_PI = Math.PI / 2;
 
@@ -300,8 +304,8 @@ export default class MonthRadial extends BaseWidget {
                 // text reads upright instead of upside down; either way the arc is
                 // a single sweep, so startOffset 50% + text-anchor middle centre
                 // the label on the slice.
-                const sA = a0 + arcGap - HALF_PI;
-                const eA = a1 - arcGap - HALF_PI;
+                const sA = a0 - arcOverhang - HALF_PI;
+                const eA = a1 + arcOverhang - HALF_PI;
                 const ctx = d3Path();
                 if (flip) {
                     ctx.arc(cx, cy, radius, eA, sA, true);
@@ -321,12 +325,19 @@ export default class MonthRadial extends BaseWidget {
                     .attr("text-anchor", "middle")
                     .text(text);
 
-                // Available arc length for the trimmed span at this radius. When a
+                // Arc length of the slice less its gaps at this radius. When a
                 // clipped label is shortened, the full text goes in a `<title>` on
                 // the `<text>` element (not the `<textPath>`), so browsers surface
                 // it as the native hover tooltip.
                 const avail = Math.max(0, (a1 - a0 - 2 * arcGap) * radius);
-                if (truncateToFit(textPath, avail) !== text) {
+                const node = /** @type {SVGTextPathElement} */ (textPath.node());
+                if (node.getComputedTextLength() > avail) {
+                    // The ellipsis comes on top of the width that the helper
+                    // measures, so its space is taken off before.
+                    textPath.text("…");
+                    const ellipsisWidth = node.getComputedTextLength();
+                    textPath.text(text);
+                    truncateToFit(textPath, Math.max(0, avail - ellipsisWidth));
                     textElement.append("title").text(text);
                 }
             };

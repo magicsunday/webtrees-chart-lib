@@ -99,6 +99,9 @@ const DISMISS_BOUND = "mscTooltipDismissBound";
 /** Set while the tooltip was opened by keyboard focus; blur closes it then. */
 const KEYBOARD = "mscTooltipKeyboard";
 
+/** Set while the tooltip is closed by a scroll or a press and not by its mark. */
+const DISMISSED = "mscTooltipDismissed";
+
 /**
  * Close the shared tooltip when the page moves away under it. A touch tap opens
  * the tooltip through the emulated `mouseover`, but no `mouseleave` follows when
@@ -112,7 +115,12 @@ function bindDismissal(element) {
     }
     element.dataset[DISMISS_BOUND] = "true";
 
-    const dismiss = () => element.classList.remove("is-visible");
+    const dismiss = () => {
+        if (element.classList.contains("is-visible")) {
+            element.classList.remove("is-visible");
+            element.dataset[DISMISSED] = "true";
+        }
+    };
 
     window.addEventListener(
         "scroll",
@@ -173,12 +181,21 @@ export function createChartTooltip() {
     }
     bindDismissal(element);
 
+    /** @param {boolean} isVisible */
+    const setVisible = (isVisible) => {
+        element.classList.toggle("is-visible", isVisible);
+        element.dataset[DISMISSED] = "false";
+    };
+
     /** @param {MouseEvent | {clientX: number, clientY: number}} event */
     const move = (event) => {
         // A dismissed tooltip has to come back while the pointer is still on
         // the same mark: neither a second tap nor the first mouse move after a
-        // wheel scroll fires another `mouseover`.
-        element.classList.add("is-visible");
+        // wheel scroll fires another `mouseover`. One closed by `hide` stays
+        // closed, because its content may belong to another mark.
+        if (element.dataset[DISMISSED] === "true") {
+            setVisible(true);
+        }
         const tooltipRect = element.getBoundingClientRect();
         const margin = 8;
         const viewportW = window.innerWidth;
@@ -219,12 +236,11 @@ export function createChartTooltip() {
         const isKeyboard =
             !(event instanceof Event) && document.activeElement?.matches(":focus-visible") === true;
         element.dataset[KEYBOARD] = String(isKeyboard);
+        setVisible(true);
         move(event);
     };
 
-    const hide = () => {
-        element.classList.remove("is-visible");
-    };
+    const hide = () => setVisible(false);
 
     return { element, show, move, hide };
 }

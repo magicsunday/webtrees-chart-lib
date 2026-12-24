@@ -43,6 +43,16 @@ describe("StreamGraph tooltip", () => {
         expect(isVisible()).toBe(true);
     });
 
+    test("moving on a band does not bring back the tooltip of another one", () => {
+        draw();
+        const [hovered, focused] = document.querySelectorAll(".msc-stream-graph-band");
+        hovered.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        focused.focus();
+        focused.blur();
+        hovered.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+        expect(isVisible()).toBe(false);
+    });
+
     test("tapping a second band after the first shows its tooltip", () => {
         draw();
         const [first, second] = document.querySelectorAll(".msc-stream-graph-band");

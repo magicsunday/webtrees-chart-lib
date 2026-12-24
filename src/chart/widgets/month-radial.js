@@ -262,8 +262,8 @@ export default class MonthRadial extends BaseWidget {
         // end→start so the text reads upright instead of upside down. A wedge
         // with a `sub` gets a second (e.g. date-range) line; the name then takes
         // the arc that reads "above" the sub on each half (outer radius up top,
-        // inner radius at the bottom). An over-long line is truncated to the arc
-        // length and keeps its full text in a `<title>`.
+        // inner radius at the bottom). An over-long line is truncated to the width
+        // of its slice and keeps its full text in a `<title>`.
         const defs = svg.append("defs");
         const arcSeq = arcLabelSeq++;
         const ringGap = 7;

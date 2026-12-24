@@ -106,23 +106,30 @@ describe("Treemap — rendering", () => {
         );
     });
 
-    test("truncates an overlong label to fit the tile, ending with an ellipsis", () => {
-        makeTarget();
-        // Force a measured width so truncateToFit actually shortens — jsdom has
-        // no SVG layout, so the per-char length is simulated here.
-        window.SVGElement.prototype.getComputedTextLength = function () {
-            return (this.textContent ?? "").length * 100;
-        };
-        const longLabel = "Donaudampfschifffahrtsgesellschaft";
-        new Treemap("#t", { width: 200, height: 360 }).draw({
-            items: [{ rank: 1, members: 100, label: longLabel }],
-            restMembers: 0,
-        });
-        const label = document.querySelector("#t text.msc-treemap-label");
-        expect(label).not.toBeNull();
-        expect(label.textContent.endsWith("…")).toBe(true);
-        expect(label.textContent.length).toBeLessThan(longLabel.length);
-    });
+    test.each([
+        ["large", 200, ".msc-treemap-label"],
+        ["small", 80, ".msc-treemap-label-sm"],
+    ])(
+        "a truncated %s label keeps its padding on both sides of the tile",
+        (_size, width, selector) => {
+            makeTarget();
+            // jsdom has no SVG layout, so the length per character is simulated.
+            const charWidth = 10;
+            window.SVGElement.prototype.getComputedTextLength = function () {
+                return (this.textContent ?? "").length * charWidth;
+            };
+            new Treemap("#t", { width, height: 360 }).draw({
+                items: [{ rank: 1, members: 100, label: "Donaudampfschifffahrtsgesellschaft" }],
+                restMembers: 0,
+            });
+
+            const label = document.querySelector(`#t ${selector}`);
+            expect(label.textContent).toMatch(/^Donau.*…$/);
+            const tileWidth = Number(document.querySelector("#t rect").getAttribute("width"));
+            const space = tileWidth - 2 * Number(label.getAttribute("x"));
+            expect(label.textContent.length * charWidth).toBeLessThanOrEqual(space);
+        },
+    );
 });
 
 describe("Treemap — tooltip", () => {

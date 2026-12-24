@@ -253,29 +253,44 @@ describe("truncateToFit", () => {
         expect(tspan.text()).toBe("abcde");
     });
 
-    test("cuts trailing characters until the text fits and appends an ellipsis", () => {
+    test("cuts trailing characters until the text including its ellipsis fits", () => {
         const tspan = makeTspan("abcdefgh");
 
-        expect(truncateToFit(tspan, 50)).toBe("abcde…");
-        expect(tspan.text()).toBe("abcde…");
+        expect(truncateToFit(tspan, 50)).toBe("abcd…");
+        expect(tspan.text()).toBe("abcd…");
     });
 
     test("trims a trailing space left by the cut before appending the ellipsis", () => {
         const tspan = makeTspan("ab cdef");
 
-        expect(truncateToFit(tspan, 30)).toBe("ab…");
+        expect(truncateToFit(tspan, 40)).toBe("ab…");
+        expect(tspan.text()).toBe("ab…");
     });
 
     test("drops a trailing dot so the result never reads as a dotted ellipsis", () => {
         const tspan = makeTspan("Mr. Smith");
 
         expect(truncateToFit(tspan, 40)).toBe("Mr…");
+        expect(tspan.text()).toBe("Mr…");
     });
 
-    test("trims the space that a removed trailing dot leaves behind", () => {
-        const tspan = makeTspan("Ab .x");
+    test.each(["Mr. Smith", "Mr .Smith"])(
+        "removes the dot and the space that %s has at the cut",
+        (name) => {
+            const tspan = makeTspan(name);
 
-        expect(truncateToFit(tspan, 40)).toBe("Ab…");
+            expect(truncateToFit(tspan, 50)).toBe("Mr…");
+            expect(tspan.text()).toBe("Mr…");
+        },
+    );
+
+    test("a long run of dots inside the text does not block the page", () => {
+        const tspan = makeTspan(`ab${".".repeat(2000)}${"x".repeat(2000)}`);
+        const start = performance.now();
+
+        expect(truncateToFit(tspan, 50)).toBe("ab…");
+        // Trimming the run at every cut takes many times as long.
+        expect(performance.now() - start).toBeLessThan(2000);
     });
 
     test("renders only the ellipsis when not even one character fits", () => {

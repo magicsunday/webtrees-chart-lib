@@ -171,10 +171,13 @@ export function truncateToFit(tspan, maxWidth) {
     }
 
     do {
-        // A dot left at the end would read as a typo in front of the ellipsis.
-        text = text.slice(0, -1).replace(/[\s.]+$/, "");
+        text = text.slice(0, -1);
         tspan.text(text + ELLIPSIS);
     } while (text !== "" && node.getComputedTextLength() > maxWidth);
 
-    return text + ELLIPSIS;
+    // A dot left at the end would read as a typo in front of the ellipsis.
+    text = text.replace(/[\s.]+$/, "") + ELLIPSIS;
+    tspan.text(text);
+
+    return text;
 }

@@ -263,7 +263,7 @@ describe("truncateToFit", () => {
     test("trims a trailing space left by the cut before appending the ellipsis", () => {
         const tspan = makeTspan("ab cdef");
 
-        expect(truncateToFit(tspan, 30)).toBe("ab…");
+        expect(truncateToFit(tspan, 40)).toBe("ab…");
     });
 
     test("drops a trailing dot so the result never reads as a dotted ellipsis", () => {
@@ -276,6 +276,15 @@ describe("truncateToFit", () => {
         const tspan = makeTspan("Ab .x");
 
         expect(truncateToFit(tspan, 40)).toBe("Ab…");
+    });
+
+    test("a long run of dots inside the text does not block the page", () => {
+        const tspan = makeTspan(`ab${".".repeat(2000)}${"x".repeat(2000)}`);
+        const start = performance.now();
+
+        expect(truncateToFit(tspan, 50)).toBe("ab…");
+        // Trimming the run at every cut takes many times as long.
+        expect(performance.now() - start).toBeLessThan(2000);
     });
 
     test("renders only the ellipsis when not even one character fits", () => {

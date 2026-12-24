@@ -52,5 +52,8 @@ describe("StreamGraph tooltip", () => {
         first.dispatchEvent(new FocusEvent("blur"));
         second.dispatchEvent(new FocusEvent("focus"));
         expect(isVisible()).toBe(true);
+        expect(document.querySelector(".msc-chart-tooltip").textContent).toContain(
+            second.getAttribute("data-name"),
+        );
     });
 });

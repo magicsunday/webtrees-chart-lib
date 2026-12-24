@@ -244,10 +244,14 @@ describe("createChartTooltip dismissal", () => {
         expect(isVisible()).toBe(true);
     });
 
-    test("a tooltip opened from keyboard focus survives the scroll into view", () => {
+    const focusMark = () => {
         const mark = document.createElement("button");
         document.body.appendChild(mark);
         mark.focus();
+    };
+
+    test("a tooltip opened from keyboard focus survives the scroll into view", () => {
+        focusMark();
         tooltip.show(pointer, "x");
 
         window.dispatchEvent(new Event("scroll"));
@@ -256,6 +260,7 @@ describe("createChartTooltip dismissal", () => {
     });
 
     test("a pointer tooltip after a keyboard one closes on scroll again", () => {
+        focusMark();
         tooltip.show(pointer, "x");
         tooltip.show(new MouseEvent("mouseover", pointer), "x");
 

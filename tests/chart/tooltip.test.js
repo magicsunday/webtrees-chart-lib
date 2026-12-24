@@ -245,6 +245,9 @@ describe("createChartTooltip dismissal", () => {
     });
 
     test("a tooltip opened from keyboard focus survives the scroll into view", () => {
+        const mark = document.createElement("button");
+        document.body.appendChild(mark);
+        mark.focus();
         tooltip.show(pointer, "x");
 
         window.dispatchEvent(new Event("scroll"));

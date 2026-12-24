@@ -149,9 +149,10 @@ function bindDismissal(element) {
  * Show/move/hide clamp the tooltip to the viewport edges and flip above-cursor
  * / left-of-cursor when the preferred placement would overflow.
  *
- * A tooltip opened by a pointer closes when anything on the page scrolls and
- * when a touch or pen goes down; `move` shows it again. One opened from
- * keyboard focus (coordinates instead of an event) stays until `hide`.
+ * The tooltip closes when a touch or pen goes down and when anything on the
+ * page scrolls, and `move` shows it again. Scrolling keeps a tooltip opened from
+ * keyboard focus (coordinates instead of an event, while the focus is
+ * `:focus-visible`).
  *
  * @returns {{
  *   element: HTMLDivElement,
@@ -213,7 +214,11 @@ export function createChartTooltip() {
      */
     const show = (event, html) => {
         element.innerHTML = html;
-        element.dataset[KEYBOARD] = String(!(event instanceof Event));
+        // A tap focuses the mark as well, and its focus handler passes coordinates
+        // too, so only a focus the browser shows as one counts as the keyboard.
+        const isKeyboard =
+            !(event instanceof Event) && document.activeElement?.matches(":focus-visible") === true;
+        element.dataset[KEYBOARD] = String(isKeyboard);
         move(event);
     };
 

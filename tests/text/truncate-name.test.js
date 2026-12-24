@@ -264,12 +264,14 @@ describe("truncateToFit", () => {
         const tspan = makeTspan("ab cdef");
 
         expect(truncateToFit(tspan, 40)).toBe("ab…");
+        expect(tspan.text()).toBe("ab…");
     });
 
     test("drops a trailing dot so the result never reads as a dotted ellipsis", () => {
         const tspan = makeTspan("Mr. Smith");
 
         expect(truncateToFit(tspan, 40)).toBe("Mr…");
+        expect(tspan.text()).toBe("Mr…");
     });
 
     test("trims the space that a removed trailing dot leaves behind", () => {

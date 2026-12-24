@@ -276,6 +276,23 @@ describe("NameBubbles — neutral DOM contract", () => {
         select(host).selectAll("g.msc-name-bubbles-bubble").interrupt("bubble-pop");
     });
 
+    test("a long name in a wide font stays inside its bubble", () => {
+        host = document.createElement("div");
+        document.body.appendChild(host);
+        const label = "Maximilian-Alexander";
+
+        new NameBubbles(host, {}).draw([{ label, value: 12 }]);
+
+        // A single bubble has the radius 110, and its name may take 85 % of the
+        // diameter. The fit counts 0.62 em per letter to leave room for a wide font.
+        const fontSize = Number.parseFloat(
+            host.querySelector("text.msc-name-bubbles-label-text").style.fontSize,
+        );
+        expect(label.length * 0.62 * fontSize).toBeCloseTo(2 * 110 * 0.85, 1);
+
+        select(host).selectAll("g.msc-name-bubbles-bubble").interrupt("bubble-pop");
+    });
+
     test("draw([]) renders the empty-state and no svg", () => {
         host = document.createElement("div");
         document.body.appendChild(host);

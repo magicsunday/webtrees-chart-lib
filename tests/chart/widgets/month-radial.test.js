@@ -311,6 +311,35 @@ describe("MonthRadial — per-wedge sub captions", () => {
         expect(text !== sub).toBe(isTruncated);
     });
 
+    test("a truncated sub stays inside its slice together with its ellipsis", () => {
+        makeTarget();
+        const charWidth = 6;
+        window.SVGElement.prototype.getComputedTextLength = function () {
+            return (this.textContent ?? "").length * charWidth;
+        };
+        const sub = "20. Jan – 18. Feb";
+        // The longest sub that fits without truncation gives the space of a slice.
+        const fits = (length) => {
+            document.body.replaceChildren();
+            makeTarget();
+            new MonthRadial("#t", {}).draw([{ label: "A", value: 5, sub: "x".repeat(length) }]);
+            return !document
+                .querySelector("#t text.msc-month-radial-sublab textPath")
+                .textContent.endsWith("…");
+        };
+        let space = 1;
+        while (fits(space + 1)) {
+            space += 1;
+        }
+        document.body.replaceChildren();
+        makeTarget();
+        new MonthRadial("#t", {}).draw([{ label: "A", value: 5, sub }]);
+
+        const text = document.querySelector("#t text.msc-month-radial-sublab textPath").textContent;
+        expect(text.endsWith("…")).toBe(true);
+        expect(text.length).toBe(space);
+    });
+
     test("labels without a sub are still curved — one arc + textPath per wedge, no sub-line", () => {
         makeTarget();
         new MonthRadial("#t", {}).draw(rows(6));

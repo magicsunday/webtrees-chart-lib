@@ -274,9 +274,8 @@ export default class MonthRadial extends BaseWidget {
         // Trim a little off each end so a label never touches its slice edges.
         const arcGap = radPerSlice * 0.04;
         // The path itself runs on past the slice. A browser drops every glyph
-        // that lies off its text path, and the ellipsis comes on top of the
-        // measured width, so a path as short as the label's space would cut the
-        // first characters of a truncated line.
+        // that lies off its text path, so a path as short as the label's space
+        // would cut the first characters of a line that is a little too long.
         const arcOverhang = radPerSlice * 0.5;
         // Slice angles run 0 = top; d3-path arcs run 0 = +x axis, a −90° shift.
         const HALF_PI = Math.PI / 2;
@@ -331,7 +330,14 @@ export default class MonthRadial extends BaseWidget {
                 // the `<text>` element (not the `<textPath>`), so browsers surface
                 // it as the native hover tooltip.
                 const avail = Math.max(0, (a1 - a0 - 2 * arcGap) * radius);
-                if (truncateToFit(textPath, avail) !== text) {
+                const node = /** @type {SVGTextPathElement} */ (textPath.node());
+                if (node.getComputedTextLength() > avail) {
+                    // The ellipsis comes on top of the width that the helper
+                    // measures, so its space is taken off before.
+                    textPath.text("…");
+                    const ellipsisWidth = node.getComputedTextLength();
+                    textPath.text(text);
+                    truncateToFit(textPath, Math.max(0, avail - ellipsisWidth));
                     textElement.append("title").text(text);
                 }
             };

@@ -272,6 +272,24 @@ describe("MonthRadial — per-wedge sub captions", () => {
         expect(document.querySelector("#t text.msc-month-radial-sublab textPath")).not.toBeNull();
     });
 
+    test("every label path is centred on its slice", () => {
+        makeTarget();
+        new MonthRadial("#t", {}).draw(rows(12));
+
+        const box = document.querySelector("#t svg").getAttribute("viewBox").split(" ").map(Number);
+        const angles = Array.from(document.querySelectorAll("#t defs path"), (path) => {
+            const [x0, y0, , , , , , x1, y1] = path
+                .getAttribute("d")
+                .match(/-?[\d.]+/g)
+                .map(Number);
+            const dx = (x0 + x1) / 2 - box[2] / 2;
+            const dy = (y0 + y1) / 2 - box[3] / 2;
+            // Clockwise from the top, like the slices.
+            return Math.round(((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360);
+        });
+        expect(angles).toEqual([15, 45, 75, 105, 135, 165, 195, 225, 255, 285, 315, 345]);
+    });
+
     test("a truncated sub including its ellipsis stays within its arc path", () => {
         makeTarget();
         // A browser drops the glyphs that lie off a text path, at both ends of a

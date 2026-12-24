@@ -64,7 +64,7 @@ let arcLabelSeq = 0;
  * `g.msc-month-radial-perimeter` group holds one `text.msc-month-radial-lab` per
  * wedge, each wrapping a `<textPath>` bent along its slice's arc in a thin band
  * just outside the ring. Lower-half arcs are drawn in reverse so the text stays
- * upright; an over-long line is truncated to the arc length and keeps its full
+ * upright; an over-long line is truncated to the width of its slice and keeps its full
  * text in a `<title>`.
  *
  * A row may carry two optional non-empty strings: `sub` adds a second curved
@@ -330,14 +330,7 @@ export default class MonthRadial extends BaseWidget {
                 // the `<text>` element (not the `<textPath>`), so browsers surface
                 // it as the native hover tooltip.
                 const avail = Math.max(0, (a1 - a0 - 2 * arcGap) * radius);
-                const node = /** @type {SVGTextPathElement} */ (textPath.node());
-                if (node.getComputedTextLength() > avail) {
-                    // The ellipsis comes on top of the width that the helper
-                    // measures, so its space is taken off before.
-                    textPath.text("…");
-                    const ellipsisWidth = node.getComputedTextLength();
-                    textPath.text(text);
-                    truncateToFit(textPath, Math.max(0, avail - ellipsisWidth));
+                if (truncateToFit(textPath, avail) !== text) {
                     textElement.append("title").text(text);
                 }
             };

@@ -253,11 +253,11 @@ describe("truncateToFit", () => {
         expect(tspan.text()).toBe("abcde");
     });
 
-    test("cuts trailing characters until the text fits and appends an ellipsis", () => {
+    test("cuts trailing characters until the text including its ellipsis fits", () => {
         const tspan = makeTspan("abcdefgh");
 
-        expect(truncateToFit(tspan, 50)).toBe("abcde…");
-        expect(tspan.text()).toBe("abcde…");
+        expect(truncateToFit(tspan, 50)).toBe("abcd…");
+        expect(tspan.text()).toBe("abcd…");
     });
 
     test("trims a trailing space left by the cut before appending the ellipsis", () => {

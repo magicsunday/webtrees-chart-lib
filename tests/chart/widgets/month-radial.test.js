@@ -162,7 +162,7 @@ describe("MonthRadial — neutral DOM contract", () => {
         window.SVGElement.prototype.getComputedTextLength = function () {
             return (this.textContent ?? "").length * 8;
         };
-        const longPeak = "Capricornus ascending";
+        const longPeak = "Constellation Capricornus";
         // The peak is the row with the highest value, so its label fills the
         // upper centre line.
         new MonthRadial("#t", { centerLabel: "Peak" }).draw([
@@ -171,8 +171,10 @@ describe("MonthRadial — neutral DOM contract", () => {
         ]);
 
         const center = document.querySelector("#t text.msc-month-radial-center");
-        expect(center.firstChild.nodeValue.endsWith("…")).toBe(true);
-        expect(center.firstChild.nodeValue.length).toBeLessThan(longPeak.length);
+        const visible = center.firstChild.nodeValue;
+        expect(visible).toMatch(/^Const.*…$/);
+        // The hole of the ring is 108 wide at the default size, less the padding of 10.
+        expect(visible.length * 8).toBeLessThanOrEqual(98);
         expect(center.querySelector("title").textContent).toBe(longPeak);
     });
 

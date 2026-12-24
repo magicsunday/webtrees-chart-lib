@@ -151,14 +151,10 @@ export function truncateNames(names, availableWidth, measureFn, options = {}) {
 }
 
 /**
- * Progressively removes trailing characters from the text content of a tspan
- * element until the rendered width fits within `maxWidth`, then appends an
- * ellipsis. If the text already fits, returns it unchanged.
- *
- * Note: the appended ellipsis character is not included in the width check, so
- * the final rendered text may slightly exceed `maxWidth`. Call sites typically
- * subtract padding before passing `maxWidth`, which absorbs the extra ellipsis
- * width.
+ * Removes trailing characters from the text content of a text element until the
+ * rendered text including an appended ellipsis fits within `maxWidth`. A text
+ * that already fits is returned unchanged. When not even one character fits next
+ * to the ellipsis, only the ellipsis is left.
  *
  * @template {SVGTextContentElement} TElement
  * @param {import("d3-selection").Selection<TElement, any, any, any>} tspan D3 selection of a text-content element (`<tspan>`, `<text>` or `<textPath>`)
@@ -167,36 +163,18 @@ export function truncateNames(names, availableWidth, measureFn, options = {}) {
  * @returns {string} The final (possibly truncated) text
  */
 export function truncateToFit(tspan, maxWidth) {
+    const node = /** @type {SVGTextContentElement} */ (tspan.node());
     let text = tspan.text();
-    const originalText = text;
 
-    while (
-        /** @type {SVGTextContentElement} */ (tspan.node()).getComputedTextLength() > maxWidth &&
-        text.length > 1
-    ) {
-        text = text.slice(0, -1).trim();
-        tspan.text(text);
+    if (node.getComputedTextLength() <= maxWidth) {
+        return text;
     }
 
-    if (
-        text !== originalText ||
-        /** @type {SVGTextContentElement} */ (tspan.node()).getComputedTextLength() > maxWidth
-    ) {
-        // Single character still too wide — give up, render nothing.
-        if (
-            /** @type {SVGTextContentElement} */ (tspan.node()).getComputedTextLength() > maxWidth
-        ) {
-            text = "";
-        }
+    do {
+        // A dot left at the end would read as a typo in front of the ellipsis.
+        text = text.slice(0, -1).replace(/[\s.]+$/, "");
+        tspan.text(text + ELLIPSIS);
+    } while (text !== "" && node.getComputedTextLength() > maxWidth);
 
-        // Avoid trailing ".…" which reads as a typo.
-        if (text.endsWith(".")) {
-            text = text.slice(0, -1).trim();
-        }
-
-        text += ELLIPSIS;
-        tspan.text(text);
-    }
-
-    return text;
+    return text + ELLIPSIS;
 }

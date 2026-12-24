@@ -296,6 +296,21 @@ describe("MonthRadial — per-wedge sub captions", () => {
         expect(arcLength).toBeGreaterThanOrEqual(text.length * charWidth);
     });
 
+    test.each([
+        ["keeps a sub that ends just before the trimmed edges of its slice", 3.7, false],
+        ["truncates a sub that reaches into the trimmed edges of its slice", 4.05, true],
+    ])("%s", (_name, charWidth, isTruncated) => {
+        makeTarget();
+        window.SVGElement.prototype.getComputedTextLength = function () {
+            return (this.textContent ?? "").length * charWidth;
+        };
+        const sub = "20. Jan – 18. Feb";
+        new MonthRadial("#t", {}).draw([{ label: "A", value: 5, sub }]);
+
+        const text = document.querySelector("#t text.msc-month-radial-sublab textPath").textContent;
+        expect(text !== sub).toBe(isTruncated);
+    });
+
     test("labels without a sub are still curved — one arc + textPath per wedge, no sub-line", () => {
         makeTarget();
         new MonthRadial("#t", {}).draw(rows(6));

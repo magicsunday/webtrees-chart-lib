@@ -299,10 +299,13 @@ describe("MonthRadial — per-wedge sub captions", () => {
         window.SVGElement.prototype.getComputedTextLength = function () {
             return (this.textContent ?? "").length * charWidth;
         };
-        new MonthRadial("#t", {}).draw([{ label: "A", value: 5, sub: "20. Jan – 18. Feb" }]);
+        const full = "20. Jan – 18. Feb";
+        new MonthRadial("#t", {}).draw([{ label: "A", value: 5, sub: full }]);
 
-        const text = document.querySelector("#t text.msc-month-radial-sublab textPath").textContent;
+        const label = document.querySelector("#t text.msc-month-radial-sublab");
+        const text = label.querySelector("textPath").textContent;
         expect(text.endsWith("…")).toBe(true);
+        expect(label.querySelector("title").textContent).toBe(full);
 
         const [sub] = Array.from(document.querySelectorAll("#t defs path")).filter((path) =>
             path.id.endsWith("-s"),

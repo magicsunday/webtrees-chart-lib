@@ -274,11 +274,15 @@ describe("truncateToFit", () => {
         expect(tspan.text()).toBe("Mr…");
     });
 
-    test("trims the space that a removed trailing dot leaves behind", () => {
-        const tspan = makeTspan("Ab .x");
+    test.each(["Mr. Smith", "Mr .Smith"])(
+        "removes the dot and the space that %s has at the cut",
+        (name) => {
+            const tspan = makeTspan(name);
 
-        expect(truncateToFit(tspan, 40)).toBe("Ab…");
-    });
+            expect(truncateToFit(tspan, 50)).toBe("Mr…");
+            expect(tspan.text()).toBe("Mr…");
+        },
+    );
 
     test("a long run of dots inside the text does not block the page", () => {
         const tspan = makeTspan(`ab${".".repeat(2000)}${"x".repeat(2000)}`);

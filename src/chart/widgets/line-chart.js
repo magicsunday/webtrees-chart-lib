@@ -528,20 +528,20 @@ export default class LineChart extends BaseWidget {
             )
             .attr("data-series-name", (s) => s.name);
 
-        // Resolves the inline series colour for either the area
-        // fill or the line stroke. Single-series and class-themed
-        // series both let CSS own the colour ({@code null}
-        // return); only multi-series WITHOUT a class token falls
-        // back to the d3 ordinal scale so area + line stay in
-        // sync. The closure preserves the d3 `.style(fn)` binding
-        // where `this` is the path DOM node.
-        /** @param {SVGPathElement} pathNode */
-        const resolveSeriesColour = (pathNode) => {
+        // Resolves the inline series colour for the area fill, the
+        // line stroke and the point fill. Single-series and
+        // class-themed series let CSS own the colour ({@code null}
+        // return). Only multi-series WITHOUT a class token falls
+        // back to the d3 ordinal scale, so that all marks of a series
+        // share the colour of its legend entry. The closure preserves
+        // the d3 `.style(fn)` binding where `this` is the DOM node.
+        /** @param {SVGPathElement|SVGCircleElement} mark */
+        const resolveSeriesColour = (mark) => {
             if (!isMultiSeries) {
                 return null;
             }
-            // The series path always sits inside its series `<g>`.
-            const parent = /** @type {Element | null} */ (pathNode.parentNode);
+            // A mark always sits inside the `<g>` of its series.
+            const parent = /** @type {Element | null} */ (mark.parentNode);
             if (parent !== null && parent.classList.length > 1) {
                 return null;
             }
@@ -601,6 +601,9 @@ export default class LineChart extends BaseWidget {
             .attr("cx", (point) => x(point.label) ?? 0)
             .attr("cy", innerHeight)
             .attr("r", 3)
+            .style("fill", function () {
+                return resolveSeriesColour(this);
+            })
             .attr("role", "img")
             .attr("tabindex", "0")
             .attr("aria-label", (point) => {

@@ -128,6 +128,64 @@ describe("LineChart — multi-series rendering", () => {
         expect(names).toEqual(["Male", "Female"]);
     });
 
+    test("each point takes the colour of its line and its legend entry", () => {
+        makeTarget();
+        new LineChart("#l", {}).draw(MULTI_SAMPLE);
+
+        const colours = [...document.querySelectorAll("#l g.msc-line-chart-series")].map(
+            (group, index) => {
+                const line = /** @type {SVGElement} */ (
+                    group.querySelector("path.msc-line-chart-line")
+                );
+                const swatch = /** @type {SVGElement} */ (
+                    document.querySelectorAll("#l .msc-line-chart-legend-swatch")[index]
+                );
+                const points = [
+                    .../** @type {NodeListOf<SVGElement>} */ (
+                        group.querySelectorAll("circle.msc-line-chart-point")
+                    ),
+                ];
+
+                expect(points.length).toBeGreaterThan(0);
+                expect(new Set(points.map((point) => point.style.fill))).toEqual(
+                    new Set([line.style.stroke]),
+                );
+                expect(swatch.style.fill).toBe(line.style.stroke);
+
+                return line.style.stroke;
+            },
+        );
+
+        expect(colours[0]).not.toBe("");
+        expect(colours[1]).not.toBe(colours[0]);
+    });
+
+    test("leaves the colour of the points to the stylesheet with one series or class tokens", () => {
+        makeTarget();
+        const chart = new LineChart("#l", {});
+
+        for (const data of [
+            SINGLE_SAMPLE,
+            {
+                categories: ["1900s"],
+                series: [
+                    { name: "M", class: "male", values: [1] },
+                    { name: "F", class: "female", values: [2] },
+                ],
+            },
+        ]) {
+            chart.draw(data);
+            const points = [
+                .../** @type {NodeListOf<SVGElement>} */ (
+                    document.querySelectorAll("#l circle.msc-line-chart-point")
+                ),
+            ];
+
+            expect(points.length).toBeGreaterThan(0);
+            expect(points.map((point) => point.style.fill).join("")).toBe("");
+        }
+    });
+
     test("per-series class lands on the g.msc-line-chart-series group", () => {
         makeTarget();
         new LineChart("#l", {}).draw({

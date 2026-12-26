@@ -21,6 +21,7 @@ import {
     tooltipRow,
     tooltipStat,
 } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import { pickPositive } from "../util/coerce.js";
 import BaseWidget from "./base-widget.js";
 
@@ -605,77 +606,80 @@ export default class LineChart extends BaseWidget {
                 return resolveSeriesColour(this);
             })
             .attr("role", "img")
-            .attr("tabindex", "0")
             .attr("aria-label", (point) => {
                 const label = singleLineLabel(point.label);
                 return `${label}: ${(point.value ?? 0).toLocaleString()}`;
             })
-            .on("mouseover", (event, point) => {
-                const header =
-                    point.tooltipLabel === "" ? singleLineLabel(point.label) : point.tooltipLabel;
-                if (isMultiSeries && !this._perPointTooltip) {
-                    // Multi-series tooltip: one row per series at
-                    // the hovered category. Per-series
-                    // `tooltips[index]` overrides win when provided
-                    // (so callers can ship "% — N of M …" prose);
-                    // otherwise the row falls back to the raw
-                    // value plus the optional `yUnit` suffix
-                    // ("23.5 %" / "120 units") so a percentage
-                    // chart doesn't read as a bare number.
-                    const yUnit = this._yUnit;
-                    const rows = series.map((s) => {
-                        const index = categories.indexOf(point.label);
-                        const override =
-                            Array.isArray(s.tooltips) && typeof s.tooltips[index] === "string"
-                                ? s.tooltips[index]
-                                : "";
-                        if (override !== "") {
-                            return tooltipRow(s.name, override);
-                        }
-                        const v = s.values[index];
-                        // A suppressed (null) point contributes no row rather
-                        // than a false "0" at the gapped category.
-                        if (v === null || v === undefined) {
-                            return "";
-                        }
-                        return tooltipRow(s.name, v.toLocaleString() + yUnit);
-                    });
-                    // tooltipLines drops the "" placeholders a suppressed point
-                    // contributes, so no explicit filter is needed here.
-                    tooltip.show(event, tooltipLines(tooltipHeader(header), ...rows));
-                    return;
-                }
-                // Per-point tooltip in multi-series mode: only the
-                // hovered series contributes. The series name leads
-                // (matches the legend swatch); body follows the
-                // single-series rules below. Use for grouped
-                // charts where the cross-series comparison happens
-                // visually via the line shapes, not in the tooltip.
-                if (isMultiSeries) {
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                show: (event, point) => {
+                    const header =
+                        point.tooltipLabel === ""
+                            ? singleLineLabel(point.label)
+                            : point.tooltipLabel;
+                    if (isMultiSeries && !this._perPointTooltip) {
+                        // Multi-series tooltip: one row per series at
+                        // the hovered category. Per-series
+                        // `tooltips[index]` overrides win when provided
+                        // (so callers can ship "% — N of M …" prose);
+                        // otherwise the row falls back to the raw
+                        // value plus the optional `yUnit` suffix
+                        // ("23.5 %" / "120 units") so a percentage
+                        // chart doesn't read as a bare number.
+                        const yUnit = this._yUnit;
+                        const rows = series.map((s) => {
+                            const index = categories.indexOf(point.label);
+                            const override =
+                                Array.isArray(s.tooltips) && typeof s.tooltips[index] === "string"
+                                    ? s.tooltips[index]
+                                    : "";
+                            if (override !== "") {
+                                return tooltipRow(s.name, override);
+                            }
+                            const v = s.values[index];
+                            // A suppressed (null) point contributes no row rather
+                            // than a false "0" at the gapped category.
+                            if (v === null || v === undefined) {
+                                return "";
+                            }
+                            return tooltipRow(s.name, v.toLocaleString() + yUnit);
+                        });
+                        // tooltipLines drops the "" placeholders a suppressed point
+                        // contributes, so no explicit filter is needed here.
+                        tooltip.show(event, tooltipLines(tooltipHeader(header), ...rows));
+                        return;
+                    }
+                    // Per-point tooltip in multi-series mode: only the
+                    // hovered series contributes. The series name leads
+                    // (matches the legend swatch); body follows the
+                    // single-series rules below. Use for grouped
+                    // charts where the cross-series comparison happens
+                    // visually via the line shapes, not in the tooltip.
+                    if (isMultiSeries) {
+                        const body =
+                            point.tooltip === ""
+                                ? (point.value ?? 0).toLocaleString() + this._yUnit
+                                : point.tooltip;
+                        tooltip.show(
+                            event,
+                            tooltipLines(tooltipHeader(header), tooltipRow(point.seriesName, body)),
+                        );
+                        return;
+                    }
+                    // Single-series: prefer the per-point tooltip
+                    // override when supplied, otherwise the bare value
+                    // plus the optional `yUnit` suffix so a single
+                    // percentage chart reads as "23.5 %" rather than a
+                    // bare number — symmetric with the multi-series
+                    // branch above.
                     const body =
                         point.tooltip === ""
                             ? (point.value ?? 0).toLocaleString() + this._yUnit
                             : point.tooltip;
-                    tooltip.show(
-                        event,
-                        tooltipLines(tooltipHeader(header), tooltipRow(point.seriesName, body)),
-                    );
-                    return;
-                }
-                // Single-series: prefer the per-point tooltip
-                // override when supplied, otherwise the bare value
-                // plus the optional `yUnit` suffix so a single
-                // percentage chart reads as "23.5 %" rather than a
-                // bare number — symmetric with the multi-series
-                // branch above.
-                const body =
-                    point.tooltip === ""
-                        ? (point.value ?? 0).toLocaleString() + this._yUnit
-                        : point.tooltip;
-                tooltip.show(event, tooltipLines(tooltipHeader(header), tooltipStat(body)));
-            })
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+                    tooltip.show(event, tooltipLines(tooltipHeader(header), tooltipStat(body)));
+                },
+            });
 
         // Entry: line, area and points all grow up from the baseline together
         // (flat → real shape). The points ride the line as it rises. Initial

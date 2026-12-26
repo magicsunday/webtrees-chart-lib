@@ -21,6 +21,7 @@ import {
     tooltipLines,
     tooltipStat,
 } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 /* Horizontal margins reserve half-width of the widest tick label
@@ -238,7 +239,6 @@ export default class StreamGraph extends BaseWidget {
             .attr("opacity", 0)
             .attr("d", (point) => flatPath(point))
             .attr("role", "img")
-            .attr("tabindex", "0")
             .attr("aria-label", (band) => {
                 const total = Math.round(bandTotals.get(band.key) ?? 0);
                 const ariaTpl = i18n.ariaBandPattern ?? "{name}: {total}, {peak}";
@@ -269,19 +269,11 @@ export default class StreamGraph extends BaseWidget {
             );
         };
 
-        bands
-            .on("mouseover", (event, band) => tooltip.show(event, bandTooltipHtml(band)))
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide())
-            .on("focus", (event, band) => {
-                // Keyboard focus has no cursor; pin to the band's top edge.
-                const bbox = /** @type {Element} */ (event.currentTarget).getBoundingClientRect();
-                tooltip.show(
-                    { clientX: bbox.left + bbox.width / 2, clientY: bbox.top + 12 },
-                    bandTooltipHtml(band),
-                );
-            })
-            .on("blur", () => tooltip.hide());
+        bands.call(bindTooltipMarks, {
+            root: svg,
+            tooltip,
+            show: (event, band) => tooltip.show(event, bandTooltipHtml(band)),
+        });
 
         // Tick values pinned to round 50-unit steps. The leading
         // tick is the smallest 50-multiple ≥ domainMin (use ceil,

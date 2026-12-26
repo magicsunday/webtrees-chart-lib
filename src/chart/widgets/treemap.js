@@ -9,6 +9,7 @@ import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
 import { select } from "d3-selection";
 import { truncateToFit } from "../../text/truncate-name.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -160,9 +161,13 @@ export default class Treemap extends BaseWidget {
             .attr("height", (node) => Math.max(0, node.y1 - node.y0))
             .attr("rx", 2)
             .style("fill", (node) => this._fill(node.data, largest))
-            .on("mouseover", (event, node) => tooltip.show(event, this._tip(node.data, total)))
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                label: (node) =>
+                    `${node.data.label ?? ""}: ${(node.data.members ?? 0).toLocaleString()}`,
+                show: (event, node) => tooltip.show(event, this._tip(node.data, total)),
+            });
 
         this._renderLabels(leaf, largest, total);
 

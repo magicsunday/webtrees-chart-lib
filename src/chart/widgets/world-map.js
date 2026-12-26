@@ -11,8 +11,8 @@ import { interpolateRgb } from "d3-interpolate";
 import { scaleSequential } from "d3-scale";
 import { interpolateBlues } from "d3-scale-chromatic";
 import { select } from "d3-selection";
-
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -298,24 +298,23 @@ export default class WorldMap extends BaseWidget {
             return tooltipLines(tooltipHeader(String(label)), tooltipStat(count.toLocaleString()));
         };
 
+        /** @param {Parameters<typeof upperIso>[0]} feature */
+        const rowOf = (feature) =>
+            /** @type {{code: string, label?: string, count: number}} */ (
+                byIso.get(upperIso(feature))
+            );
+
+        // Countries without data stay quiet. A tooltip that shows "0" reads as
+        // noise on a map covered in unused territories.
         countries
-            .on("mouseover", (event, feature) => {
-                const row = byIso.get(upperIso(feature));
-                // Features with no recorded data stay quiet — a tooltip
-                // showing "0" reads as noise on a map covered in unused
-                // territories.
-                if (row === undefined) {
-                    return;
-                }
-                tooltip.show(event, tooltipHtml(feature, row));
-            })
-            .on("mousemove", (event, feature) => {
-                if (byIso.get(upperIso(feature)) === undefined) {
-                    return;
-                }
-                tooltip.move(event);
-            })
-            .on("mouseleave", () => tooltip.hide());
+            .filter((feature) => byIso.has(upperIso(feature)))
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                show: (event, feature) => tooltip.show(event, tooltipHtml(feature, rowOf(feature))),
+                label: (feature) =>
+                    `${rowOf(feature).label ?? upperIso(feature)}: ${rowOf(feature).count.toLocaleString()}`,
+            });
 
         return /** @type {SVGSVGElement} */ (svg.node());
     }

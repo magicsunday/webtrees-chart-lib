@@ -13,6 +13,7 @@ import "d3-transition";
 
 import { roundedBarPath } from "../bars/rounded-bar-path.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -329,9 +330,12 @@ export default class MirrorHistogram extends BaseWidget {
             .attr("class", "msc-mirror-histogram-bar-top")
             .attr("d", (d) => topPath(d, 0))
             .style("cursor", "default")
-            .on("mouseover", (event, d) => tooltip.show(event, tooltipHtml(d)))
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                label: (d) => `${d.label}: ${d.value.toLocaleString()}`,
+                show: (event, d) => tooltip.show(event, tooltipHtml(d)),
+            });
 
         const botG = inner.append("g").attr("class", "msc-mirror-histogram-bars-bot");
         const botBars = botG
@@ -342,9 +346,12 @@ export default class MirrorHistogram extends BaseWidget {
             .attr("class", "msc-mirror-histogram-bar-bot")
             .attr("d", (d) => botPath(d, 0))
             .style("cursor", "default")
-            .on("mouseover", (event, d) => tooltip.show(event, tooltipHtml(d)))
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                label: (d) => `${d.label}: ${d.value.toLocaleString()}`,
+                show: (event, d) => tooltip.show(event, tooltipHtml(d)),
+            });
 
         // Value captions ride the bar tip — 4px beyond the top bar's tip, 12px
         // beyond the bottom bar's — and are held at the axis (length 0) so they

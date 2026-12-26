@@ -12,6 +12,7 @@
 import { select } from "d3-selection";
 import { computeLayout, nodeRadius } from "../layout/network-layout.js";
 import { createChartTooltip, tooltipHeader } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import { safeHref } from "../util/safe-href.js";
 import BaseWidget from "./base-widget.js";
 
@@ -67,7 +68,7 @@ const DEFAULT_OPTIONS = {
  *   - `emptyMessage` — placeholder text for an empty / null payload.
  *
  * Emitted DOM / `msc-*` classes:
- *   - `svg.msc-network-graph` — root, carries `role="img"` + optional aria-label
+ *   - `svg.msc-network-graph` — root, carries `role="group"` + optional aria-label
  *   - `g.msc-network-graph-viewport` — the group holding the edges and the nodes
  *   - `g.msc-network-graph-edges` > `line.msc-network-graph-edge`
  *       (+ `…-edge--highlighted` for accent edges)
@@ -267,22 +268,19 @@ export default class NetworkGraph extends BaseWidget {
             });
 
         // Keep the native `<title>` for accessibility, and add the styled
-        // follow-cursor tooltip as the primary hover affordance (mirroring the
-        // other widgets). The tooltip body is `node.title` when the consumer
+        // tooltip of the other widgets. Its body is `node.title` when the consumer
         // supplies it, otherwise the bare label.
         anchors.append("title").text((node) => node.label);
 
         const tooltip = createChartTooltip();
-        anchors
-            // Set the body once on enter (it is constant per node), then only
-            // reposition on move — avoids re-writing the tooltip innerHTML on
-            // every mousemove.
-            .on("mouseenter", (event, node) => {
+        anchors.call(bindTooltipMarks, {
+            root: select(viewport.node()?.ownerSVGElement ?? null),
+            tooltip,
+            show: (event, node) => {
                 const body = node.title === "" ? node.label : node.title;
                 tooltip.show(event, tooltipHeader(body));
-            })
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            },
+        });
 
         anchors
             .append("circle")

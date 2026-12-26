@@ -193,3 +193,36 @@ describe("ChordDiagram — responsive sizing", () => {
         expect(viewBox.split(" ")[2]).toBe("321");
     });
 });
+
+describe("ChordDiagram — tooltip of an arc", () => {
+    test("names the category and its total", () => {
+        const el = makeTarget();
+        new ChordDiagram(el, {}).draw({
+            labels: ["A", "B"],
+            matrix: [
+                [0, 5],
+                [5, 0],
+            ],
+        });
+        el.querySelectorAll("path.msc-chord-diagram-arc-path")[1].focus();
+        const tooltip = document.querySelector(".msc-chart-tooltip");
+
+        expect(tooltip.querySelector("strong").textContent).toBe("B");
+        expect(tooltip.textContent).toContain("5");
+    });
+});
+
+describe("ChordDiagram — highlight of a ribbon", () => {
+    test("focus dims the other ribbons, and leaving it restores all of them", () => {
+        const el = makeTarget();
+        new ChordDiagram(el, {}).draw(SAMPLE);
+        const ribbons = [...el.querySelectorAll("path.msc-chord-diagram-ribbon")];
+        const opacities = () => ribbons.map((ribbon) => ribbon.style.opacity);
+
+        expect(ribbons).toHaveLength(3);
+        ribbons[0].focus();
+        expect(opacities()).toEqual(["0.9", "0.1", "0.1"]);
+        ribbons[0].blur();
+        expect(opacities()).toEqual(["0.6", "0.6", "0.6"]);
+    });
+});

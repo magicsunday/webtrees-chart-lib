@@ -10,6 +10,7 @@ import { easeCubicInOut } from "d3-ease";
 import { scaleBand, scaleLinear } from "d3-scale";
 import { select } from "d3-selection";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -239,11 +240,12 @@ export default class Heatmap extends BaseWidget {
             // reveal-on-scroll entry holds them hidden (rather than flashing the
             // accent at full opacity) until playEntry fades them in.
             .style("fill-opacity", 0)
-            .on("mouseover", (event, c) =>
-                tooltip.show(event, tip(c.rowLabel, c.colTitle, c.value)),
-            )
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                label: (c) => `${c.rowLabel}, ${c.colTitle}: ${c.value.toLocaleString()}`,
+                show: (event, c) => tooltip.show(event, tip(c.rowLabel, c.colTitle, c.value)),
+            });
 
         // The count printed inside each non-empty cell. On a strongly-tinted
         // cell the text would vanish against the fill, so those carry the

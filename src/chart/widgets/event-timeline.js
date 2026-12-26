@@ -13,6 +13,7 @@ import "d3-transition";
 
 import { stripAxisDomainPath, stripAxisTickLines } from "../axis/axis-chrome.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -193,7 +194,6 @@ export default class EventTimeline extends BaseWidget {
             .attr("cy", baselineY)
             .attr("fill", /** @type {string} */ (this._accent))
             .attr("role", "img")
-            .attr("tabindex", "0")
             .attr("aria-label", (row) => `${row.year}: ${row.value.toLocaleString()}`);
 
         // Magnitude printed inside each dot.
@@ -211,13 +211,15 @@ export default class EventTimeline extends BaseWidget {
             .attr("dominant-baseline", "central")
             .text((row) => row.value.toLocaleString());
 
-        dots.on("mouseover", (event, row) => {
-            const header = row.tooltipLabel === "" ? row.year.toString() : row.tooltipLabel;
-            const body = row.tooltip === "" ? row.value.toLocaleString() : row.tooltip;
-            tooltip.show(event, tooltipLines(tooltipHeader(header), tooltipStat(body)));
-        })
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+        dots.call(bindTooltipMarks, {
+            root: svg,
+            tooltip,
+            show: (event, row) => {
+                const header = row.tooltipLabel === "" ? row.year.toString() : row.tooltipLabel;
+                const body = row.tooltip === "" ? row.value.toLocaleString() : row.tooltip;
+                tooltip.show(event, tooltipLines(tooltipHeader(header), tooltipStat(body)));
+            },
+        });
 
         // Entry: grow each dot from the baseline and fade its count in.
         dots.attr("r", 0);

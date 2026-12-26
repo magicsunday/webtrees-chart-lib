@@ -17,6 +17,7 @@ import "d3-transition";
 import { stripAxisDomainPath, stripAxisTickLines } from "../axis/axis-chrome.js";
 import { roundedBarPath } from "../bars/rounded-bar-path.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import { sanitizeLabelValueRows } from "../util/coerce.js";
 import BaseWidget from "./base-widget.js";
 
@@ -520,7 +521,6 @@ export default class BarChart extends BaseWidget {
                 row.class === "" ? "msc-bar-chart-bar" : `msc-bar-chart-bar ${row.class}`,
             )
             .attr("role", "img")
-            .attr("tabindex", "0")
             .attr("aria-label", (row) => `${row.label}: ${row.value.toLocaleString()}`);
 
         // Set when a relayout was refused during a drag, so it runs once the drag ends.
@@ -695,13 +695,15 @@ export default class BarChart extends BaseWidget {
             });
         }
 
-        bars.on("mouseover", (event, row) => {
-            const header = row.tooltipLabel === "" ? row.label : row.tooltipLabel;
-            const body = row.tooltip === "" ? row.value.toLocaleString() : row.tooltip;
-            tooltip.show(event, tooltipLines(tooltipHeader(header), tooltipStat(body)));
-        })
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+        bars.call(bindTooltipMarks, {
+            root: svg,
+            tooltip,
+            show: (event, row) => {
+                const header = row.tooltipLabel === "" ? row.label : row.tooltipLabel;
+                const body = row.tooltip === "" ? row.value.toLocaleString() : row.tooltip;
+                tooltip.show(event, tooltipLines(tooltipHeader(header), tooltipStat(body)));
+            },
+        });
 
         if (this._brushEnabled) {
             brush = this._attachBrush(

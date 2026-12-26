@@ -11,6 +11,7 @@ import { arc as d3Arc, pie as d3Pie } from "d3-shape";
 import "d3-transition";
 
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import { sanitizeLabelValueRows } from "../util/coerce.js";
 import BaseWidget from "./base-widget.js";
 
@@ -286,10 +287,12 @@ export default class DonutChart extends BaseWidget {
             return tooltipLines(tooltipHeader(header), tooltipStat(bodyWithShare));
         };
 
-        slices
-            .on("mouseover", (event, d) => tooltip.show(event, tooltipHtml(d.data)))
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+        slices.call(bindTooltipMarks, {
+            root: svg,
+            tooltip,
+            label: (d) => `${d.data.label}: ${(d.data.value || 0).toLocaleString()}`,
+            show: (event, d) => tooltip.show(event, tooltipHtml(d.data)),
+        });
 
         // Centre value + label (optional). Rendered last so they
         // paint above the slices. The value is the larger serif

@@ -21,6 +21,7 @@ import {
     tooltipRow,
     tooltipSub,
 } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -314,7 +315,6 @@ export default class StackedBar extends BaseWidget {
             .attr("y", innerHeight)
             .attr("height", 0)
             .attr("role", "img")
-            .attr("tabindex", "0")
             .attr("aria-label", function (segment) {
                 const seriesNode = /** @type {Element | null} */ (this.parentNode);
                 const seriesName = seriesNode?.getAttribute("data-series-name") ?? "";
@@ -332,38 +332,32 @@ export default class StackedBar extends BaseWidget {
                 .attr("y", (segment) => y(segment[1]))
                 .attr("height", (segment) => y(segment[0]) - y(segment[1]));
         });
-
-        // Hover handlers re-bind from the parent so we can read the
-        // series-name attribute the d3.attr() function above already
-        // wrote — keeps the segment->series mapping local to the DOM.
-        const widgetSelf = this;
-        inner.selectAll("rect.msc-stacked-bar-segment").on("mouseover", function (event, segment) {
-            const seriesName =
-                /** @type {Element | null} */ (
-                    /** @type {SVGRectElement} */ (this).parentNode
-                )?.getAttribute("data-series-name") ?? "";
-            const seg = /** @type {{ data: { [key: string]: number } }} */ (segment);
-            const categoryIndex = categories.indexOf(String(seg.data.label));
-            const value = Number(rows[categoryIndex]?.[seriesName]) || 0;
-            const total = totals[categoryIndex] ?? 0;
-            const share = total > 0 ? Math.round((value / total) * 100) : 0;
-            const header = tooltipLabels[categoryIndex] ?? String(seg.data.label);
-            const totalCategoryTpl =
-                widgetSelf.i18n.totalInCategoryPattern ?? "{count} total in this category";
-            tooltip.show(
-                event,
-                tooltipLines(
-                    tooltipHeader(header),
-                    tooltipRow(seriesName, `${value.toLocaleString()} (${share}%)`),
-                    tooltipSub(totalCategoryTpl.replace("{count}", total.toLocaleString())),
-                ),
-            );
+        inner.selectAll("rect.msc-stacked-bar-segment").call(bindTooltipMarks, {
+            root: svg,
+            tooltip,
+            show: (event, segment, mark) => {
+                const seriesName =
+                    /** @type {Element | null} */ (mark.parentNode)?.getAttribute(
+                        "data-series-name",
+                    ) ?? "";
+                const seg = /** @type {{ data: { [key: string]: number } }} */ (segment);
+                const categoryIndex = categories.indexOf(String(seg.data.label));
+                const value = Number(rows[categoryIndex]?.[seriesName]) || 0;
+                const total = totals[categoryIndex] ?? 0;
+                const share = total > 0 ? Math.round((value / total) * 100) : 0;
+                const header = tooltipLabels[categoryIndex] ?? String(seg.data.label);
+                const totalCategoryTpl =
+                    this.i18n.totalInCategoryPattern ?? "{count} total in this category";
+                tooltip.show(
+                    event,
+                    tooltipLines(
+                        tooltipHeader(header),
+                        tooltipRow(seriesName, `${value.toLocaleString()} (${share}%)`),
+                        tooltipSub(totalCategoryTpl.replace("{count}", total.toLocaleString())),
+                    ),
+                );
+            },
         });
-
-        inner
-            .selectAll("rect.msc-stacked-bar-segment")
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
 
         if (this._legend) {
             this._renderLegend(svg, series, colour, width, height, margin, legendRows);

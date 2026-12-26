@@ -232,6 +232,8 @@ Shared options, exposed by every widget. A widget whose layout is fixed or deriv
 | `height`       | from container, then the widget's default | An explicit height takes precedence over the container height. A widget may add space for its own parts, such as a legend. |
 | `emptyMessage` | `"No data available"`, empty for some widgets | Text rendered into the `.chart-empty-state` placeholder for empty / null data and for data the widget treats as empty. |
 
+The tooltip of a mark opens under the mouse and on keyboard focus. The marks of one chart share a single tab stop, and the arrow keys, Home and End move between them. A chart root with the role `img` gets the role `group` when it has such marks, and each mark carries the text for screen readers. The consumer's stylesheet owns the focus ring (`[data-msc-mark]:focus-visible`).
+
 Widget-specific options live in each widget's JSDoc / source comments; see the per-widget Jest spec under `tests/chart/widgets/*.test.js` for the canonical option contract.
 
 ## Usage example

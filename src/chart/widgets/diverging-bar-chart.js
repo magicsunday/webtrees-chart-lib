@@ -22,6 +22,7 @@ import { select } from "d3-selection";
 
 import { roundedBarPath } from "../bars/rounded-bar-path.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 /**
@@ -508,7 +509,7 @@ export default class DivergingBarChart extends BaseWidget {
         }
 
         const tooltip = this._tooltip;
-        // The hovered column already tells left vs. right, so the tooltip drops
+        // The place of the bar already tells left vs. right, so the tooltip drops
         // the side and reads "<band> <categoryUnit>" + "<count> <valueLabel>"
         // (both units optional). E.g. "80–89 years" / "17 individuals".
         /**
@@ -660,9 +661,12 @@ export default class DivergingBarChart extends BaseWidget {
             .append("path")
             .attr("class", "msc-diverging-bar-chart-bar-left")
             .classed("msc-diverging-bar-chart-bar--empty", (r) => r.left === 0)
-            .on("mouseover", (event, r) => tooltip.show(event, tip(r.band, r.left)))
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                label: (r) => `${r.band}: ${r.left.toLocaleString()}`,
+                show: (event, r) => tooltip.show(event, tip(r.band, r.left)),
+            });
 
         // Right series bars (grow right from the gutter inner edge).
         const rightInnerX = centre + barStart;
@@ -685,9 +689,12 @@ export default class DivergingBarChart extends BaseWidget {
             .append("path")
             .attr("class", "msc-diverging-bar-chart-bar-right")
             .classed("msc-diverging-bar-chart-bar--empty", (r) => r.right === 0)
-            .on("mouseover", (event, r) => tooltip.show(event, tip(r.band, r.right)))
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                label: (r) => `${r.band}: ${r.right.toLocaleString()}`,
+                show: (event, r) => tooltip.show(event, tip(r.band, r.right)),
+            });
 
         // Capture the previous render's per-band lengths BEFORE overwriting them
         // with this column's targets, so a picker switch morphs from where each

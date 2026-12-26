@@ -1,0 +1,209 @@
+import { beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { select } from "d3-selection";
+
+import { bindTooltipMarks } from "src/chart/tooltip-marks.js";
+
+/** Draws marks into a fresh root and binds them. */
+function draw(groups, label) {
+    document.body.innerHTML = '<button id="before"></button><div id="root"></div>';
+    const root = document.getElementById("root");
+    const tooltip = { element: null, show: jest.fn(), move: jest.fn(), hide: jest.fn() };
+    const show = jest.fn();
+    const hide = jest.fn();
+    for (const data of groups) {
+        const marks = select(root)
+            .append("div")
+            .selectAll("span")
+            .data(data)
+            .join("span")
+            .text((d) => d);
+        bindTooltipMarks(marks, { root: select(root), tooltip, show, hide, label });
+    }
+    return { root, tooltip, show, hide, marks: Array.from(root.querySelectorAll("span")) };
+}
+
+/** Draws rects of width 40 and height 0 at the height 40 and binds them. */
+function drawRects(rows) {
+    document.body.innerHTML = '<svg id="chart"></svg>';
+    const root = select("#chart");
+    const show = jest.fn();
+    const marks = root
+        .selectAll("rect")
+        .data(rows)
+        .join("rect")
+        .attr("x", (row) => row.x)
+        .attr("y", 40)
+        .attr("width", 40)
+        .attr("height", 0);
+    bindTooltipMarks(marks, { root, tooltip: { move: jest.fn(), hide: jest.fn() }, show });
+    return { marks: marks.nodes(), show };
+}
+
+const press = (mark, key, modifiers = {}) => {
+    const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+        ...modifiers,
+    });
+    mark.dispatchEvent(event);
+    return event;
+};
+
+const stops = (marks) => marks.map((mark) => mark.getAttribute("tabindex"));
+
+describe("bindTooltipMarks", () => {
+    let chart;
+    beforeEach(() => {
+        chart = draw([["a", "b"], ["c"]]);
+    });
+
+    test("a chart takes one tab stop over all its selections", () => {
+        expect(stops(chart.marks)).toEqual(["0", "-1", "-1"]);
+    });
+
+    test("the arrow keys walk through all selections and carry the tab stop along", () => {
+        chart.marks[0].focus();
+        for (const [key, index] of [
+            ["ArrowRight", 1],
+            ["ArrowDown", 2],
+            ["ArrowLeft", 1],
+            ["ArrowUp", 0],
+            ["End", 2],
+            ["Home", 0],
+        ]) {
+            expect(press(document.activeElement, key).defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(chart.marks[index]);
+        }
+        chart.marks[1].focus();
+        expect(stops(chart.marks)).toEqual(["-1", "0", "-1"]);
+    });
+
+    test("the left and the right arrow key follow the direction of an HTML chart", () => {
+        for (const mark of chart.marks) {
+            mark.style.direction = "rtl";
+        }
+        chart.marks[1].focus();
+        for (const [key, index] of [
+            ["ArrowLeft", 2],
+            ["ArrowRight", 1],
+            ["ArrowDown", 2],
+            ["ArrowUp", 1],
+        ]) {
+            press(document.activeElement, key);
+            expect(document.activeElement).toBe(chart.marks[index]);
+        }
+    });
+
+    test("the arrow keys of an SVG chart ignore the direction", () => {
+        const { marks } = drawRects([{ x: 0 }, { x: 50 }]);
+        for (const mark of marks) {
+            mark.style.direction = "rtl";
+        }
+        marks[0].focus();
+        press(marks[0], "ArrowRight");
+        expect(document.activeElement).toBe(marks[1]);
+    });
+
+    test("the ends and other keys leave the focus and the key alone", () => {
+        for (const [index, key] of [
+            [0, "ArrowLeft"],
+            [2, "ArrowRight"],
+            [1, "Tab"],
+            [1, "a"],
+        ]) {
+            chart.marks[index].focus();
+            expect(press(chart.marks[index], key).defaultPrevented).toBe(false);
+            expect(document.activeElement).toBe(chart.marks[index]);
+        }
+    });
+
+    test.each(["altKey", "ctrlKey", "metaKey"])(
+        "an arrow key with %s stays with the browser",
+        (modifier) => {
+            chart.marks[0].focus();
+            expect(press(chart.marks[0], "ArrowRight", { [modifier]: true }).defaultPrevented).toBe(
+                false,
+            );
+            expect(document.activeElement).toBe(chart.marks[0]);
+        },
+    );
+
+    test("the focus opens the tooltip at the upper middle of the mark and the blur closes it", () => {
+        const mark = chart.marks[1];
+        mark.getBoundingClientRect = () => ({ left: 100, top: 40, width: 20, height: 10 });
+        mark.focus();
+        expect(chart.show).toHaveBeenCalledWith({ clientX: 110, clientY: 40 }, "b", mark);
+        expect(chart.tooltip.hide).not.toHaveBeenCalled();
+        mark.blur();
+        expect(chart.tooltip.hide).toHaveBeenCalledTimes(1);
+        expect(chart.hide).toHaveBeenCalledWith("b", mark);
+    });
+
+    test("the tooltip of a bar without a height opens at the place of the bar", () => {
+        const { marks, show } = drawRects([{ x: 10 }]);
+        const [mark] = marks;
+        mark.getBoundingClientRect = () => ({ left: 7, top: 9, width: 0, height: 0 });
+        mark.getScreenCTM = () => ({ a: 2, b: 0, c: 0, d: 3, e: 100, f: 200 });
+        mark.focus();
+        expect(show).toHaveBeenCalledWith({ clientX: 160, clientY: 320 }, { x: 10 }, mark);
+        mark.blur();
+        mark.getBoundingClientRect = () => ({ left: 7, top: 9, width: 4, height: 1 });
+        mark.focus();
+        expect(show).toHaveBeenLastCalledWith({ clientX: 9, clientY: 9 }, { x: 10 }, mark);
+    });
+
+    test("the mouse opens, moves and closes the tooltip", () => {
+        const mark = chart.marks[2];
+        const over = new MouseEvent("mouseover", { clientX: 5 });
+        const move = new MouseEvent("mousemove");
+        mark.dispatchEvent(over);
+        mark.dispatchEvent(move);
+        expect(chart.show).toHaveBeenCalledWith(over, "c", mark);
+        expect(chart.tooltip.move).toHaveBeenCalledWith(move);
+        mark.dispatchEvent(new MouseEvent("mouseleave"));
+        expect(chart.hide).toHaveBeenCalledWith("c", mark);
+    });
+
+    test("the first mark is the tab stop, whatever the order of the bindings", () => {
+        const { root } = chart;
+        const options = { root: select(root), tooltip: chart.tooltip, show: chart.show };
+        const early = document.createElement("i");
+        root.prepend(early);
+        bindTooltipMarks(select(early).datum("z"), options);
+        expect(early.getAttribute("tabindex")).toBe("0");
+        expect(stops(chart.marks)).toEqual(["-1", "-1", "-1"]);
+    });
+
+    test("a label names the mark for screen readers", () => {
+        expect(chart.marks[0].hasAttribute("role")).toBe(false);
+        const [mark] = draw([["a"]], (datum) => `Mark ${datum}`).marks;
+        expect(mark.getAttribute("role")).toBe("img");
+        expect(mark.getAttribute("aria-label")).toBe("Mark a");
+    });
+
+    test("a chart with marks is a group, one without marks stays an image", () => {
+        for (const [data, role] of [
+            [["a"], "group"],
+            [[], "img"],
+        ]) {
+            document.body.innerHTML = '<div id="root" role="img"></div>';
+            const root = select("#root");
+            const marks = root.selectAll("span").data(data).join("span");
+            bindTooltipMarks(marks, { root, tooltip: chart.tooltip, show: chart.show });
+            expect(root.attr("role")).toBe(role);
+        }
+    });
+
+    test("a chart without a role stays without one", () => {
+        document.body.innerHTML = '<div id="root"></div>';
+        const root = select("#root");
+        const marks = root.selectAll("span").data(["a"]).join("span");
+        bindTooltipMarks(marks, { root, tooltip: chart.tooltip, show: chart.show });
+        expect(root.attr("role")).toBeNull();
+    });
+
+    test("an empty chart has nothing to bind", () => {
+        expect(draw([[]]).marks).toEqual([]);
+    });
+});

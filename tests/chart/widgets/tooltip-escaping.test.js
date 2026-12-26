@@ -255,8 +255,7 @@ afterEach(() => {
 
 /**
  * Opens the tooltip of every element in the widget, one at a time, and returns
- * the markup each of them produced. The widgets listen for mouseover or, for
- * the focusable beads and nodes, mouseenter, so both are dispatched.
+ * the markup each of them produced.
  *
  * @param {Element} root
  *
@@ -267,14 +266,12 @@ const collectTooltips = (root) => {
     const shown = new Set();
 
     for (const node of root.querySelectorAll("*")) {
-        for (const type of ["mouseover", "mouseenter"]) {
-            tooltip.classList.remove("is-visible");
-            tooltip.innerHTML = "";
-            node.dispatchEvent(new MouseEvent(type, { clientX: 20, clientY: 20 }));
+        tooltip.classList.remove("is-visible");
+        tooltip.innerHTML = "";
+        node.dispatchEvent(new MouseEvent("mouseover", { clientX: 20, clientY: 20 }));
 
-            if (tooltip.classList.contains("is-visible") && tooltip.innerHTML !== "") {
-                shown.add(tooltip.innerHTML);
-            }
+        if (tooltip.classList.contains("is-visible") && tooltip.innerHTML !== "") {
+            shown.add(tooltip.innerHTML);
         }
     }
 
@@ -310,5 +307,31 @@ describe.each(ROWS)("$name hostile tooltip content", (row) => {
         for (const marker of row.markers ?? [HOSTILE]) {
             expect(texts.some((text) => text.includes(marker))).toBe(true);
         }
+    });
+});
+
+describe.each(ROWS)("$name keyboard access to the tooltips", (row) => {
+    test("the chart is one tab stop and every tooltip of the mouse opens on focus as well", () => {
+        const el = makeTarget();
+        new row.Widget(el, row.options ?? {}).draw(row.payload);
+
+        const byMouse = collectTooltips(el);
+        const tooltip = document.body.querySelector(".msc-chart-tooltip");
+        const byFocus = new Set();
+        let mark = el.querySelector('[tabindex="0"]');
+
+        expect(el.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+        expect(mark.parentElement.closest('[role="img"]')).toBeNull();
+
+        for (let previous = null; mark !== previous; mark = document.activeElement) {
+            mark.focus();
+            expect(tooltip.classList.contains("is-visible")).toBe(true);
+            expect(mark.getAttribute("aria-label") ?? mark.textContent).not.toBe("");
+            byFocus.add(tooltip.innerHTML);
+            previous = mark;
+            mark.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+        }
+
+        expect([...byFocus].sort()).toEqual([...byMouse].sort());
     });
 });

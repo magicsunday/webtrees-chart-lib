@@ -18,6 +18,7 @@ import {
     tooltipStat,
     tooltipSub,
 } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -484,7 +485,6 @@ export default class BoxPlot extends BaseWidget {
             .attr("class", "msc-box-plot-hover-target")
             .attr("fill", "transparent")
             .attr("role", "img")
-            .attr("tabindex", "0")
             .attr(
                 "aria-label",
                 (row) =>
@@ -494,20 +494,22 @@ export default class BoxPlot extends BaseWidget {
             .attr("y", 0)
             .attr("width", isVertical ? boxThickness : innerWidth)
             .attr("height", isVertical ? innerHeight : boxThickness)
-            .on("mouseover", (event, row) => {
-                tooltip.show(
-                    event,
-                    tooltipLines(
-                        tooltipHeader(row.tooltipLabel),
-                        tooltipStat(`Median ${row.median.toLocaleString()}`),
-                        tooltipSub(
-                            `P25 ${row.q1.toLocaleString()} · P75 ${row.q3.toLocaleString()} · n=${row.values.length}`,
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                show: (event, row) => {
+                    tooltip.show(
+                        event,
+                        tooltipLines(
+                            tooltipHeader(row.tooltipLabel),
+                            tooltipStat(`Median ${row.median.toLocaleString()}`),
+                            tooltipSub(
+                                `P25 ${row.q1.toLocaleString()} · P75 ${row.q3.toLocaleString()} · n=${row.values.length}`,
+                            ),
                         ),
-                    ),
-                );
-            })
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+                    );
+                },
+            });
 
         if (this.options.animateOnReveal === true) {
             this.#animatePlot(boxes, linear, isVertical, centreLine, boxThickness);

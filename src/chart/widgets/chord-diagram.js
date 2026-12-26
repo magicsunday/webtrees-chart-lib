@@ -10,8 +10,8 @@ import { scaleOrdinal } from "d3-scale";
 import { schemeTableau10 } from "d3-scale-chromatic";
 import { select } from "d3-selection";
 import { arc as d3Arc } from "d3-shape";
-
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -45,9 +45,9 @@ const CLASS_TOKEN_LIST = /^[A-Za-z_][A-Za-z0-9_-]*(\s+[A-Za-z_][A-Za-z0-9_-]*)*$
  *
  * The widget assumes a symmetric matrix (the flow A↔B equals B↔A); it does not
  * enforce it, but unbalanced input renders ribbon thickness based on row sums
- * per d3-chord's contract. Hovering a ribbon dims everything else so the visual
- * chain becomes traceable in a dense diagram. The widget emits no selection
- * event.
+ * per d3-chord's contract. Hovering or focusing a ribbon dims the other ribbons,
+ * so the visual chain becomes traceable in a dense diagram. The widget emits no
+ * selection event.
  *
  * Styling hooks (the consumer's stylesheet owns colour — the widget ships no
  * opinionated palette): `.msc-chord-diagram` (root svg) wraps one inner
@@ -177,7 +177,6 @@ export default class ChordDiagram extends BaseWidget {
                 classes[d.index] === "" ? (colour(labels[d.index] ?? "") ?? "") : null,
             )
             .attr("role", "img")
-            .attr("tabindex", "0")
             .attr("aria-label", (d) => {
                 const label = labels[d.index] ?? "";
                 const total = d.value ?? 0;
@@ -224,7 +223,6 @@ export default class ChordDiagram extends BaseWidget {
             .attr("data-source", (d) => labels[d.source.index] ?? "")
             .attr("data-target", (d) => labels[d.target.index] ?? "")
             .attr("role", "img")
-            .attr("tabindex", "0")
             .attr("aria-label", (d) => {
                 const source = labels[d.source.index] ?? "";
                 const target = labels[d.target.index] ?? "";
@@ -241,8 +239,10 @@ export default class ChordDiagram extends BaseWidget {
                     : (i18n.tooltipValuePlural ?? "{count}");
             return template.replace("{count}", value.toLocaleString());
         };
-        ribbons
-            .on("mouseover", (event, d) => {
+        ribbons.call(bindTooltipMarks, {
+            root: svg,
+            tooltip,
+            show: (event, d, mark) => {
                 const source = String(labels[d.source.index] ?? "");
                 const target = String(labels[d.target.index] ?? "");
                 const value = Number(d.source.value ?? 0);
@@ -254,13 +254,23 @@ export default class ChordDiagram extends BaseWidget {
                     ),
                 );
                 ribbons.style("opacity", 0.1);
-                select(/** @type {Element} */ (event.currentTarget)).style("opacity", 0.9);
-            })
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => {
-                tooltip.hide();
-                ribbons.style("opacity", 0.6);
-            });
+                select(mark).style("opacity", 0.9);
+            },
+            hide: () => ribbons.style("opacity", 0.6),
+        });
+
+        groups.select("path.msc-chord-diagram-arc-path").call(bindTooltipMarks, {
+            root: svg,
+            tooltip,
+            show: (event, group) =>
+                tooltip.show(
+                    event,
+                    tooltipLines(
+                        tooltipHeader(labels[group.index] ?? ""),
+                        tooltipStat((group.value ?? 0).toLocaleString()),
+                    ),
+                ),
+        });
 
         return /** @type {SVGSVGElement} */ (svg.node());
     }

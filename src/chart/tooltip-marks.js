@@ -1,0 +1,184 @@
+/**
+ * This file is part of the package magicsunday/webtrees-chart-lib.
+ *
+ * For the full copyright and license information, please read the
+ * LICENSE file distributed with this source code.
+ */
+
+/** @typedef {import("d3-selection").Selection<any, any, any, any>} Root */
+
+/** Names the marks of one chart, so the arrow keys find them in document order. */
+const MARK_ATTRIBUTE = "data-msc-mark";
+
+/** The step through the marks of a chart per key, in a chart that reads from left to right. */
+const STEPS = new Map([
+    ["ArrowRight", 1],
+    ["ArrowDown", 1],
+    ["ArrowLeft", -1],
+    ["ArrowUp", -1],
+]);
+
+/**
+ * Return the marks of a chart in document order.
+ *
+ * @param {Root} root The root of the chart.
+ *
+ * @returns {(HTMLElement | SVGElement)[]} The marks.
+ */
+function marksOf(root) {
+    return /** @type {(HTMLElement | SVGElement)[]} */ (
+        root.selectAll(`[${MARK_ATTRIBUTE}]`).nodes()
+    );
+}
+
+/**
+ * Make one mark the tab stop of its chart.
+ *
+ * @param {(HTMLElement | SVGElement)[]} marks  All marks of the chart.
+ * @param {Element}                      active The mark that takes the tab stop.
+ */
+function setTabStop(marks, active) {
+    for (const mark of marks) {
+        mark.setAttribute("tabindex", mark === active ? "0" : "-1");
+    }
+}
+
+/**
+ * Return the mark that a key leads to, or null when the key does not move. HTML
+ * marks lie mirrored in a right-to-left page, so the left and the right arrow key
+ * swap there. The coordinates of an SVG chart do not depend on the direction.
+ *
+ * @param {(HTMLElement | SVGElement)[]} marks   All marks of the chart.
+ * @param {HTMLElement | SVGElement}     current The mark that has the focus.
+ * @param {string}                       key     The name of the pressed key.
+ *
+ * @returns {HTMLElement | SVGElement | null} The mark to focus.
+ */
+function markForKey(marks, current, key) {
+    if (key === "Home") {
+        return marks[0] ?? null;
+    }
+
+    if (key === "End") {
+        return marks[marks.length - 1] ?? null;
+    }
+
+    const step = STEPS.get(key);
+
+    if (step === undefined) {
+        return null;
+    }
+
+    const isMirrored =
+        (key === "ArrowLeft" || key === "ArrowRight") &&
+        current instanceof HTMLElement &&
+        getComputedStyle(current).direction === "rtl";
+
+    return marks[marks.indexOf(current) + (isMirrored ? -step : step)] ?? null;
+}
+
+/**
+ * Return the upper middle of a mark in the coordinates of the window. The browser
+ * reports an empty box in the corner of the chart for a `rect` without a height,
+ * such as a zero segment, so its attributes give the place then.
+ *
+ * @param {Element} mark The mark.
+ *
+ * @returns {{clientX: number, clientY: number}} The point.
+ */
+function upperMiddle(mark) {
+    const box = mark.getBoundingClientRect();
+
+    if (box.width === 0 && box.height === 0 && mark.tagName === "rect") {
+        // jsdom has no layout and does not offer the method.
+        const matrix = /** @type {SVGGraphicsElement} */ (mark).getScreenCTM?.();
+
+        if (matrix) {
+            const x = Number(mark.getAttribute("x")) + Number(mark.getAttribute("width")) / 2;
+            const y = Number(mark.getAttribute("y"));
+
+            return {
+                clientX: matrix.a * x + matrix.c * y + matrix.e,
+                clientY: matrix.b * x + matrix.d * y + matrix.f,
+            };
+        }
+    }
+
+    return { clientX: box.left + box.width / 2, clientY: box.top };
+}
+
+/**
+ * Open the tooltip of a chart for the mouse and for the keyboard. The marks of
+ * one chart share a single tab stop, and the arrow keys, Home and End move
+ * between them. A chart can bind several selections to the same root, their marks
+ * then form one sequence in document order.
+ *
+ * `show` receives the mouse event, or the upper middle of the mark when the
+ * keyboard focus opens the tooltip. `label` names marks that carry no text for
+ * screen readers of their own and gives them the role of an image.
+ *
+ * @template Datum
+ *
+ * @param {import("d3-selection").Selection<any, Datum, any, any>} selection The marks to bind.
+ * @param {{
+ *   root:    Root,
+ *   tooltip: ReturnType<typeof import("./tooltip.js").createChartTooltip>,
+ *   show:    (event: MouseEvent | {clientX: number, clientY: number}, datum: Datum, mark: Element) => void,
+ *   hide?:   (datum: Datum, mark: Element) => void,
+ *   label?:  (datum: Datum) => string
+ * }} options The root of the chart, its tooltip and what opening and closing does.
+ */
+export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }) {
+    if (label !== undefined) {
+        selection.attr("role", "img").attr("aria-label", label);
+    }
+
+    /**
+     * @this {Element}
+     *
+     * @param {Event} _event The event that closes the tooltip.
+     * @param {Datum} datum  The datum of the mark.
+     */
+    const close = function (_event, datum) {
+        tooltip.hide();
+        hide?.(datum, this);
+    };
+
+    selection
+        .attr(MARK_ATTRIBUTE, "")
+        .attr("tabindex", "-1")
+        .on("mouseover", function (event, datum) {
+            show(event, datum, this);
+        })
+        .on("mousemove", (event) => tooltip.move(event))
+        .on("mouseleave", close)
+        .on("focus", function (_event, datum) {
+            setTabStop(marksOf(root), this);
+            show(upperMiddle(this), datum, this);
+        })
+        .on("blur", close)
+        .on("keydown", function (event) {
+            // With a modifier the arrow keys belong to the browser, for example to go back.
+            if (event.altKey || event.ctrlKey || event.metaKey) {
+                return;
+            }
+
+            const target = markForKey(marksOf(root), this, event.key);
+
+            if (target !== null) {
+                // The page must not scroll while the arrow keys walk through a chart.
+                event.preventDefault();
+                target.focus();
+            }
+        });
+
+    const marks = marksOf(root);
+    const [first] = marks;
+
+    if (first !== undefined) {
+        setTabStop(marks, first);
+
+        // Screen readers skip everything inside an image.
+        root.filter('[role="img"]').attr("role", "group");
+    }
+}

@@ -140,25 +140,54 @@ describe("bindTooltipMarks", () => {
         expect(chart.hide).toHaveBeenCalledWith("b", mark);
     });
 
-    test.each([
-        ["keyboard", true, 40],
-        ["pointer", false, 900],
-    ])(
-        "a focus from the %s opens the tooltip at the place of the mark after it",
-        (_name, isVisible, clientY) => {
-            const mark = chart.marks[1];
+    describe("with the pointer on a mark below the visible part of the page", () => {
+        let mark;
+        let isKeyboard;
+
+        beforeEach(() => {
+            mark = chart.marks[1];
+            isKeyboard = false;
             let top = 900;
             mark.getBoundingClientRect = () => ({ left: 100, top, width: 20, height: 10 });
-            mark.matches = (selector) => selector === ":focus-visible" && isVisible;
+            mark.matches = (selector) => selector === ":focus-visible" && isKeyboard;
             mark.scrollIntoView = jest.fn(({ behavior }) => {
                 if (behavior === "instant") {
                     top = 40;
                 }
             });
+            mark.dispatchEvent(new MouseEvent("mouseover", { clientX: 5, clientY: 7 }));
+            chart.show.mockClear();
+        });
+
+        test("a focus from the keyboard opens the tooltip at the mark after the scroll", () => {
+            isKeyboard = true;
             mark.focus();
-            expect(chart.show).toHaveBeenCalledWith({ clientX: 110, clientY }, "b", mark);
-        },
-    );
+            expect(chart.show).toHaveBeenCalledTimes(1);
+            expect(chart.show).toHaveBeenCalledWith({ clientX: 110, clientY: 40 }, "b", mark);
+        });
+
+        test("a press opens the tooltip again where the pointer came in", () => {
+            mark.focus();
+            expect(chart.show).toHaveBeenCalledTimes(1);
+            const [[event, datum, shown]] = chart.show.mock.calls;
+            expect([event.clientX, event.clientY, datum, shown]).toEqual([5, 7, "b", mark]);
+            expect(mark.scrollIntoView).not.toHaveBeenCalled();
+        });
+
+        test("a press opens the tooltip again where the pointer moved to", () => {
+            const move = new MouseEvent("mousemove", { clientX: 8, clientY: 9 });
+            mark.dispatchEvent(move);
+            mark.focus();
+            // Jest treats any two mouse events as equal, so compare the object itself.
+            expect(chart.show.mock.calls[0][0]).toBe(move);
+        });
+
+        test("a focus after the pointer has left opens the tooltip at the mark", () => {
+            mark.dispatchEvent(new MouseEvent("mouseleave"));
+            mark.focus();
+            expect(chart.show).toHaveBeenCalledWith({ clientX: 110, clientY: 900 }, "b", mark);
+        });
+    });
 
     test("the tooltip of a bar without a height opens at the place of the bar", () => {
         const { marks, show } = drawRects([{ x: 10 }]);

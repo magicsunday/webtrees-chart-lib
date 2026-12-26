@@ -156,8 +156,8 @@ export function markLabel(place, series, value) {
  * between them. A chart can bind several selections to the same root, their marks
  * then form one sequence in document order.
  *
- * `show` receives the mouse event, or a point of the mark when the keyboard focus
- * opens the tooltip. `label` names marks that carry no text for
+ * `show` receives the mouse event, or a point of the mark when the focus did not
+ * come from the mouse or a tap. `label` names marks that carry no text for
  * screen readers of their own and gives them the role of an image.
  *
  * @template Datum
@@ -176,6 +176,9 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
         selection.attr("role", "img").attr("aria-label", label);
     }
 
+    /** The last mouse event on the mark under the pointer. @type {MouseEvent | null} */
+    let pointer = null;
+
     /**
      * @this {Element}
      *
@@ -191,18 +194,34 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
         .attr(MARK_ATTRIBUTE, "")
         .attr("tabindex", "-1")
         .on("mouseover", function (event, datum) {
+            pointer = event;
             show(event, datum, this);
         })
-        .on("mousemove", (event) => tooltip.move(event))
-        .on("mouseleave", close)
+        .on("mousemove", (event) => {
+            pointer = event;
+            tooltip.move(event);
+        })
+        .on("mouseleave", function (event, datum) {
+            pointer = null;
+            close.call(this, event, datum);
+        })
         .on("focus", function (_event, datum) {
             setTabStop(marksOf(root), this);
+
+            if (!this.matches(":focus-visible") && pointer !== null) {
+                // The mark that loses the focus has closed the shared tooltip, so
+                // open it again where the pointer is.
+                show(pointer, datum, this);
+                return;
+            }
+
             if (this.matches(":focus-visible")) {
                 // On a page with smooth scrolling the mark is still on its way when
                 // the focus arrives, so end the scroll before measuring the place.
                 // jsdom does not offer the method.
                 this.scrollIntoView?.({ behavior: "instant", block: "nearest", inline: "nearest" });
             }
+
             show(anchorPoint(this), datum, this);
         })
         .on("blur", close)

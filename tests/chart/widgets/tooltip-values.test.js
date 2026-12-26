@@ -54,6 +54,19 @@ test.each([
         ],
     ],
     [
+        "no value for a line with a gap",
+        LineChart,
+        {},
+        {
+            categories: ["1900"],
+            series: [
+                { name: "Men", values: [5] },
+                { name: "Women", values: [null] },
+            ],
+        },
+        [["1900", "Men: 5"]],
+    ],
+    [
         "the own texts of a density point",
         AreaDensity,
         {},

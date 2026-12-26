@@ -164,6 +164,11 @@ describe("bindTooltipMarks", () => {
             mark.focus();
             expect(chart.show).toHaveBeenCalledTimes(1);
             expect(chart.show).toHaveBeenCalledWith({ clientX: 110, clientY: 40 }, "b", mark);
+            expect(mark.scrollIntoView).toHaveBeenCalledWith({
+                behavior: "instant",
+                block: "nearest",
+                inline: "nearest",
+            });
         });
 
         test("a press opens the tooltip again where the pointer came in", () => {

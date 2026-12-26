@@ -119,17 +119,6 @@ const ROWS = [
     ["StackedBar", StackedBar, { categories: ["A"], series: [{ name: "S", data: [1526] }] }],
     ["Treemap", Treemap, { items: [{ rank: 1, members: 1526, label: "A" }] }],
     [
-        "a Treemap with tiles of every size",
-        Treemap,
-        {
-            items: [90000, 40000, 20000, 9000, 5000, 3000, 2000, 1526].map((members, rank) => ({
-                rank,
-                members,
-                label: "A",
-            })),
-        },
-    ],
-    [
         "WorldMap",
         WorldMap,
         [{ code: "DE", count: 1526, label: "A" }],
@@ -207,6 +196,26 @@ describe("numbers follow the language of the page", () => {
         el.querySelector('[tabindex="0"]').focus();
 
         expect(document.querySelector(".msc-chart-tooltip").textContent).toContain(expected);
+    });
+
+    test("the captions of treemap tiles of every size", () => {
+        document.documentElement.lang = "de";
+        const el = makeTarget();
+        new Treemap(el, {}).draw({
+            items: [90000, 40000, 20000, 9000, 5000, 3000, 2000].map((members, rank) => ({
+                rank,
+                members,
+                label: "A",
+            })),
+        });
+        const captions = (size) =>
+            Array.from(
+                el.querySelectorAll(`.msc-treemap-value-${size}`),
+                (text) => text.textContent,
+            );
+
+        expect([captions("sm"), captions("xs")]).toEqual([["5.000", "3.000"], ["2.000"]]);
+        expect(el.textContent).toContain("90.000");
     });
 
     test("the total of a stream band", () => {

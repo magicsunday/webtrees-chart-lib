@@ -148,6 +148,7 @@ const WIDGETS_SURFACE = [
     "NameTimeline",
     "NetworkGraph",
     "SankeyFlow",
+    "ScatterPlot",
     "SequenceChain",
     "StackedBar",
     "StreamGraph",

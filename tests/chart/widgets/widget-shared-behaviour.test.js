@@ -26,6 +26,7 @@ import NameBubbles from "src/chart/widgets/name-bubbles.js";
 import NameTimeline from "src/chart/widgets/name-timeline.js";
 import NetworkGraph from "src/chart/widgets/network-graph.js";
 import SankeyFlow from "src/chart/widgets/sankey-flow.js";
+import ScatterPlot from "src/chart/widgets/scatter-plot.js";
 import SequenceChain from "src/chart/widgets/sequence-chain.js";
 import StackedBar from "src/chart/widgets/stacked-bar.js";
 import StreamGraph from "src/chart/widgets/stream-graph.js";
@@ -334,6 +335,22 @@ const ROWS = [
                 { source: 1, target: 0, value: 1 },
             ],
         },
+    },
+    {
+        name: "ScatterPlot",
+        heldEntry: true,
+        Widget: ScatterPlot,
+        payload: [
+            { x: 1850, y: 40 },
+            { x: 1900, y: 70, count: 2 },
+        ],
+        fallbackViewBox: "0 0 600 280",
+        svg: "svg.msc-scatter-plot",
+        floorWidth: 240,
+        fallbackWidth: 600,
+        redrawRoot: "svg.msc-scatter-plot",
+        emptyInputs: [null],
+        rejectedInput: [{ x: 1850, y: -1 }, null],
     },
     {
         name: "SequenceChain",

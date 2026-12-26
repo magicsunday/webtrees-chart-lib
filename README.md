@@ -156,6 +156,7 @@ import {
     NameTimeline,
     NetworkGraph,
     SankeyFlow,
+    ScatterPlot,
     SequenceChain,
     StackedBar,
     StreamGraph,
@@ -215,6 +216,7 @@ Data-agnostic chart primitives consumed via `new Widget(target, options).draw(da
 | `MonthRadial`      | 12-segment radial dial with centre-value text vertically centred via `dominant-baseline`.                                                                                                                                                      | `d3-path`, `d3-selection`, `d3-shape` |
 | `MirrorHistogram`  | Two-sided histogram (top vs bottom) with nested g-groups and a shared axis strip.                                                                                                                                                              | `d3-array`, `d3-interpolate`, `d3-scale`, `d3-selection`, `d3-transition` |
 | `GaugeArc`         | Stroked semicircle gauge.                                                                                                                                                                 | `d3-path`, `d3-selection` |
+| `ScatterPlot`      | Two numeric values per record on two numeric axes. Takes `{x, y, count}` rows, draws one half-transparent point per row and makes it as opaque as `count` points on top of each other would be. The widget does not merge rows, so a caller with several records of the same values sends one row with their `count`. A row with a negative `y` is left out. | `d3-array`, `d3-axis`, `d3-scale`, `d3-selection`, `d3-transition` |
 | `AreaDensity`      | Continuous-area density plot.                                                                                                                                                                                                                  | `d3-array`, `d3-axis`, `d3-scale`, `d3-selection`, `d3-shape`, `d3-transition` |
 | `BoxPlot`          | Box-and-whisker plot for distributional summaries. With `animateOnReveal: true`, `playEntry()` opens the box and whiskers from the median before revealing outliers. Reduced motion skips the entrance. | `d3-array`, `d3-axis`, `d3-scale`, `d3-selection` |
 | `EventTimeline`    | Year-keyed dot timeline: magnitude-scaled dots on a linear year axis with the count printed inside each dot and round-year ticks below. Built for a sparse set of events across a wide span; per-dot year captions are omitted so close years never collide. | `d3-array`, `d3-axis`, `d3-scale`, `d3-selection`, `d3-transition` |

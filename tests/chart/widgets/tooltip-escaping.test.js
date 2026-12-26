@@ -12,6 +12,7 @@ import MirrorHistogram from "src/chart/widgets/mirror-histogram.js";
 import MonthRadial from "src/chart/widgets/month-radial.js";
 import NetworkGraph from "src/chart/widgets/network-graph.js";
 import SankeyFlow from "src/chart/widgets/sankey-flow.js";
+import ScatterPlot from "src/chart/widgets/scatter-plot.js";
 import SequenceChain from "src/chart/widgets/sequence-chain.js";
 import StackedBar from "src/chart/widgets/stacked-bar.js";
 import StreamGraph from "src/chart/widgets/stream-graph.js";
@@ -188,6 +189,14 @@ const ROWS = [
                 { source: 1, target: 2, value: 3 },
             ],
         },
+    },
+    {
+        name: "ScatterPlot",
+        Widget: ScatterPlot,
+        payload: [
+            { x: 1850, y: 40, tooltipLabel: HOSTILE, tooltip: HOSTILE },
+            { x: 1900, y: 70 },
+        ],
     },
     {
         name: "SequenceChain",

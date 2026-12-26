@@ -11,6 +11,7 @@ import { schemeTableau10 } from "d3-scale-chromatic";
 import { select } from "d3-selection";
 import "d3-transition";
 
+import { formatNumber } from "../../text/format-number.js";
 import {
     createChartTooltip,
     escapeHtml,
@@ -183,7 +184,7 @@ export default class SankeyFlow extends BaseWidget {
             .attr("role", "img")
             .attr(
                 "aria-label",
-                (link) => `${link.source.name} → ${link.target.name}: ${link.value}`,
+                (link) => `${link.source.name} → ${link.target.name}: ${formatNumber(link.value)}`,
             );
 
         const i18n = this.i18n;
@@ -193,7 +194,7 @@ export default class SankeyFlow extends BaseWidget {
                 count === 1
                     ? (i18n.totalSingular ?? "{count} item")
                     : (i18n.totalPlural ?? "{count} items");
-            return template.replace("{count}", String(count));
+            return template.replace("{count}", formatNumber(count));
         };
 
         links.call(bindTooltipMarks, {

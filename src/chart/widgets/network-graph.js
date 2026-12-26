@@ -10,6 +10,7 @@
  */
 
 import { select } from "d3-selection";
+import { formatNumber } from "../../text/format-number.js";
 import { computeLayout, nodeRadius } from "../layout/network-layout.js";
 import { createChartTooltip, tooltipHeader } from "../tooltip.js";
 import { bindTooltipMarks } from "../tooltip-marks.js";
@@ -180,8 +181,8 @@ export default class NetworkGraph extends BaseWidget {
         const template =
             typeof this.i18n.capBadge === "string" ? this.i18n.capBadge : "{shown} / {total}";
         const text = template
-            .replace("{shown}", String(model.shownCount))
-            .replace("{total}", String(model.totalCount));
+            .replace("{shown}", formatNumber(model.shownCount))
+            .replace("{total}", formatNumber(model.totalCount));
 
         wrapper.append("div").attr("class", "msc-network-graph-badge").text(text);
     }

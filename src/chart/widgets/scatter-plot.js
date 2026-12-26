@@ -11,6 +11,7 @@ import { scaleLinear } from "d3-scale";
 import { select } from "d3-selection";
 import "d3-transition";
 
+import { formatNumber } from "../../text/format-number.js";
 import { stripAxisDomainPath } from "../axis/axis-chrome.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
 import { bindTooltipMarks } from "../tooltip-marks.js";
@@ -24,13 +25,23 @@ const DEFAULT_OPTIONS = {
 };
 
 /**
+ * Format a value of the x-axis. It is often a year, which carries no thousands separator.
+ *
+ * @param {number} value
+ *
+ * @returns {string}
+ */
+const formatYear = (value) => formatNumber(value, { useGrouping: false });
+
+/**
  * Scatter plot of two numeric values per record, for example the year of birth
  * against the age at death.
  *
- * Records with the same pair of values lie exactly on top of each other. The
- * widget draws one circle for them and gives it the opacity that so many
- * translucent circles would add up to, so dense places stay readable and the
- * number of nodes does not grow with the number of records.
+ * Records with the same pair of values would lie exactly on top of each other.
+ * The caller sends one row for them with their number in `count`, and the widget
+ * gives the circle the opacity that so many translucent circles would add up to.
+ * Dense places stay readable that way, and the number of nodes does not grow with
+ * the number of records. The widget does not merge rows.
  *
  * Styling hooks (the consumer's stylesheet owns the colour): `.msc-scatter-plot`
  * (root svg), the axis groups `.msc-scatter-plot-x-axis` and
@@ -101,6 +112,8 @@ export default class ScatterPlot extends BaseWidget {
     /**
      * @param {Array<{x: number, y: number, count?: number, tooltip?: string, tooltipLabel?: string}>|null|undefined} data
      *   One row per pair of values. `count` is the number of records with this pair, 1 by default.
+     *   A row with a negative `y`, a value that is no finite number or a `count` that is not
+     *   positive is left out.
      *
      * @returns {SVGSVGElement|HTMLElement}
      */
@@ -155,18 +168,22 @@ export default class ScatterPlot extends BaseWidget {
             .append("g")
             .attr("class", "msc-scatter-plot-x-axis")
             .attr("transform", `translate(0, ${innerHeight})`)
-            // Years carry no thousands separator.
             .call(
                 axisBottom(x)
                     .ticks(Math.max(2, Math.floor(innerWidth / 70)))
-                    .tickFormat(String),
+                    .tickFormat((value) => formatYear(Number(value))),
             )
             .call(stripAxisDomainPath);
 
         inner
             .append("g")
             .attr("class", "msc-scatter-plot-y-axis")
-            .call(axisLeft(y).ticks(5).tickSize(-innerWidth))
+            .call(
+                axisLeft(y)
+                    .ticks(5)
+                    .tickSize(-innerWidth)
+                    .tickFormat((value) => formatNumber(Number(value))),
+            )
             .call(stripAxisDomainPath);
 
         if (this.xLabel !== "") {
@@ -212,15 +229,15 @@ export default class ScatterPlot extends BaseWidget {
                 root: svg,
                 tooltip,
                 label: (row) =>
-                    `${row.tooltipLabel === "" ? row.x : row.tooltipLabel}: ${row.tooltip === "" ? row.y : row.tooltip}`,
+                    `${row.tooltipLabel === "" ? formatYear(row.x) : row.tooltipLabel}: ${row.tooltip === "" ? formatNumber(row.y) : row.tooltip}`,
                 show: (event, row) => {
                     tooltip.show(
                         event,
                         tooltipLines(
                             tooltipHeader(
-                                row.tooltipLabel === "" ? String(row.x) : row.tooltipLabel,
+                                row.tooltipLabel === "" ? formatYear(row.x) : row.tooltipLabel,
                             ),
-                            tooltipStat(row.tooltip === "" ? String(row.y) : row.tooltip),
+                            tooltipStat(row.tooltip === "" ? formatNumber(row.y) : row.tooltip),
                         ),
                     );
                 },

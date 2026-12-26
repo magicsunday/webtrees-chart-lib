@@ -13,6 +13,7 @@ import { select } from "d3-selection";
 import { area, curveBasis, stack, stackOffsetSilhouette, stackOrderInsideOut } from "d3-shape";
 import "d3-transition";
 
+import { formatNumber } from "../../text/format-number.js";
 import { stripAxisDomainPath } from "../axis/axis-chrome.js";
 import {
     createChartTooltip,
@@ -220,7 +221,7 @@ export default class StreamGraph extends BaseWidget {
                 count === 1
                     ? (i18n.totalSingular ?? "{count} item")
                     : (i18n.totalPlural ?? "{count} items");
-            return template.replace("{count}", String(count));
+            return template.replace("{count}", formatNumber(count));
         };
         /** @param {number|null} step */
         const peakLabel = (step) => {

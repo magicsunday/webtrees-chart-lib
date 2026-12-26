@@ -7,6 +7,7 @@
 
 import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
 import { select } from "d3-selection";
+import { formatNumber } from "../../text/format-number.js";
 import { truncateToFit } from "../../text/truncate-name.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
 import { bindTooltipMarks } from "../tooltip-marks.js";
@@ -165,7 +166,7 @@ export default class Treemap extends BaseWidget {
                 root: svg,
                 tooltip,
                 label: (node) =>
-                    `${node.data.label ?? ""}: ${(node.data.members ?? 0).toLocaleString()}`,
+                    `${node.data.label ?? ""}: ${formatNumber(node.data.members ?? 0)}`,
                 show: (event, node) => tooltip.show(event, this._tip(node.data, total)),
             });
 
@@ -251,7 +252,7 @@ export default class Treemap extends BaseWidget {
                     .attr("class", `msc-treemap-value ${fg}`)
                     .attr("x", 12)
                     .attr("y", 78)
-                    .text(members.toLocaleString());
+                    .text(formatNumber(members));
                 cell.append("text")
                     .attr("class", `msc-treemap-pct ${fg}`)
                     .attr("x", 12)
@@ -275,7 +276,7 @@ export default class Treemap extends BaseWidget {
                     .attr("class", `msc-treemap-value-sm ${fg}`)
                     .attr("x", 7)
                     .attr("y", 34)
-                    .text(members.toLocaleString());
+                    .text(formatNumber(members));
 
                 return;
             }
@@ -285,7 +286,7 @@ export default class Treemap extends BaseWidget {
                     .attr("class", `msc-treemap-value-xs ${fg}`)
                     .attr("x", 4)
                     .attr("y", 12)
-                    .text(members.toLocaleString());
+                    .text(formatNumber(members));
             }
         });
     }
@@ -307,7 +308,7 @@ export default class Treemap extends BaseWidget {
 
         return tooltipLines(
             tooltipHeader(label),
-            tooltipStat(`${members.toLocaleString()}${unit} · ${formatShare(share)}%`),
+            tooltipStat(`${formatNumber(members)}${unit} · ${formatShare(share)}%`),
         );
     }
 }
@@ -359,12 +360,11 @@ function sanitize(data, restLabel) {
 }
 
 /**
- * Format a 0–100 share with one decimal, using a comma as the decimal mark to
- * match the locale of the surrounding copy.
+ * Format a 0–100 share with one decimal.
  *
  * @param {number} share
  * @returns {string}
  */
 function formatShare(share) {
-    return share.toFixed(1).replace(".", ",");
+    return formatNumber(share, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }

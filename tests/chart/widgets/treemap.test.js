@@ -140,10 +140,10 @@ describe("Treemap — tooltip", () => {
             .querySelector("#t rect.msc-treemap-rect")
             .dispatchEvent(new window.MouseEvent("mouseover", { bubbles: true }));
         const tip = document.querySelector(".msc-chart-tooltip")?.textContent ?? "";
-        // The first leaf is the largest (Alpha, 100 of 145 ≈ 69,0%).
+        // The first leaf is the largest (Alpha, 100 of 145 ≈ 69.0%).
         expect(tip).toContain("Alpha");
         expect(tip).toContain("100 persons");
-        expect(tip).toContain("69,0%");
+        expect(tip).toContain("69.0%");
     });
 });
 

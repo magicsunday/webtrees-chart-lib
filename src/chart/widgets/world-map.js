@@ -11,6 +11,7 @@ import { interpolateRgb } from "d3-interpolate";
 import { scaleSequential } from "d3-scale";
 import { interpolateBlues } from "d3-scale-chromatic";
 import { select } from "d3-selection";
+import { formatNumber } from "../../text/format-number.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
 import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
@@ -295,7 +296,7 @@ export default class WorldMap extends BaseWidget {
             const iso = upperIso(feature);
             const label = row?.label ?? feature.properties?.name ?? iso;
             const count = row?.count ?? 0;
-            return tooltipLines(tooltipHeader(String(label)), tooltipStat(count.toLocaleString()));
+            return tooltipLines(tooltipHeader(String(label)), tooltipStat(formatNumber(count)));
         };
 
         /** @param {Parameters<typeof upperIso>[0]} feature */
@@ -313,7 +314,7 @@ export default class WorldMap extends BaseWidget {
                 tooltip,
                 show: (event, feature) => tooltip.show(event, tooltipHtml(feature, rowOf(feature))),
                 label: (feature) =>
-                    `${rowOf(feature).label ?? upperIso(feature)}: ${rowOf(feature).count.toLocaleString()}`,
+                    `${rowOf(feature).label ?? upperIso(feature)}: ${formatNumber(rowOf(feature).count)}`,
             });
 
         return /** @type {SVGSVGElement} */ (svg.node());
@@ -333,7 +334,7 @@ export default class WorldMap extends BaseWidget {
  */
 function appendLegend(target, label, [low, high], color) {
     const legend = select(target).append("div").attr("class", "msc-world-map-legend");
-    legend.append("div").text(`${label}: ${low.toLocaleString()}–${high.toLocaleString()}`);
+    legend.append("div").text(`${label}: ${formatNumber(low)}–${formatNumber(high)}`);
 
     const swatches = legend.append("div").attr("aria-hidden", "true").style("display", "flex");
     for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {

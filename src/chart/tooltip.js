@@ -43,7 +43,7 @@ export function tooltipHeader(text) {
  * Primary stat line (`.msc-chart-tooltip__stat`) — the dominant tooltip body.
  *
  * @param {string} text Raw stat text; the helper escapes it, so callers pass
- *   the unescaped value (a number's `toLocaleString()` string, a localised
+ *   the unescaped value (a number from `formatNumber()`, a localised
  *   label) rather than pre-escaping.
  *
  * @returns {string} `<span class="msc-chart-tooltip__stat">…</span>`, escaped.

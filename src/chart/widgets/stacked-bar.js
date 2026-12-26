@@ -11,6 +11,7 @@ import { scaleBand, scaleLinear, scaleOrdinal } from "d3-scale";
 import { schemeTableau10 } from "d3-scale-chromatic";
 import { select } from "d3-selection";
 import { stack } from "d3-shape";
+import { formatNumber } from "../../text/format-number.js";
 import "d3-transition";
 
 import { stripAxisDomainPath } from "../axis/axis-chrome.js";
@@ -280,8 +281,8 @@ export default class StackedBar extends BaseWidget {
                     .ticks(5)
                     .tickFormat((value) =>
                         this._percentage
-                            ? `${Number(value).toLocaleString()}%`
-                            : Number(value).toLocaleString(),
+                            ? `${formatNumber(Number(value))}%`
+                            : formatNumber(Number(value)),
                     ),
             )
             .call(stripAxisDomainPath);
@@ -320,7 +321,7 @@ export default class StackedBar extends BaseWidget {
                 const seriesName = seriesNode?.getAttribute("data-series-name") ?? "";
                 const categoryIndex = categories.indexOf(String(segment.data.label));
                 const rawValue = Number(rows[categoryIndex]?.[seriesName]) || 0;
-                return `${segment.data.label} / ${seriesName}: ${rawValue.toLocaleString()}`;
+                return `${segment.data.label} / ${seriesName}: ${formatNumber(rawValue)}`;
             });
 
         // Entry: each segment grows up from the baseline. Initial keyframe
@@ -352,8 +353,8 @@ export default class StackedBar extends BaseWidget {
                     event,
                     tooltipLines(
                         tooltipHeader(header),
-                        tooltipRow(seriesName, `${value.toLocaleString()} (${share}%)`),
-                        tooltipSub(totalCategoryTpl.replace("{count}", total.toLocaleString())),
+                        tooltipRow(seriesName, `${formatNumber(value)} (${share}%)`),
+                        tooltipSub(totalCategoryTpl.replace("{count}", formatNumber(total))),
                     ),
                 );
             },

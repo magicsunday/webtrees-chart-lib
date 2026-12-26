@@ -9,6 +9,7 @@ import { max as d3Max } from "d3-array";
 import { interpolate } from "d3-interpolate";
 import { scaleBand, scaleLinear } from "d3-scale";
 import { select } from "d3-selection";
+import { formatNumber } from "../../text/format-number.js";
 import "d3-transition";
 
 import { roundedBarPath } from "../bars/rounded-bar-path.js";
@@ -288,7 +289,7 @@ export default class MirrorHistogram extends BaseWidget {
             const body =
                 typeof row.tooltipBody === "string" && row.tooltipBody !== ""
                     ? row.tooltipBody
-                    : row.value.toLocaleString();
+                    : formatNumber(row.value);
             return tooltipLines(tooltipHeader(header), tooltipStat(body));
         };
 
@@ -333,7 +334,7 @@ export default class MirrorHistogram extends BaseWidget {
             .call(bindTooltipMarks, {
                 root: svg,
                 tooltip,
-                label: (d) => `${d.label}: ${d.value.toLocaleString()}`,
+                label: (d) => `${d.label}: ${formatNumber(d.value)}`,
                 show: (event, d) => tooltip.show(event, tooltipHtml(d)),
             });
 
@@ -349,7 +350,7 @@ export default class MirrorHistogram extends BaseWidget {
             .call(bindTooltipMarks, {
                 root: svg,
                 tooltip,
-                label: (d) => `${d.label}: ${d.value.toLocaleString()}`,
+                label: (d) => `${d.label}: ${formatNumber(d.value)}`,
                 show: (event, d) => tooltip.show(event, tooltipHtml(d)),
             });
 
@@ -373,7 +374,7 @@ export default class MirrorHistogram extends BaseWidget {
             .attr("y", topCapY(0))
             .attr("text-anchor", "middle")
             .attr("dominant-baseline", "alphabetic")
-            .text((d) => d.value);
+            .text((d) => formatNumber(d.value));
         const botCaps = botG
             .selectAll("text.msc-mirror-histogram-val-bot")
             .data(bottomAligned.filter((d) => d.value > 0))
@@ -384,7 +385,7 @@ export default class MirrorHistogram extends BaseWidget {
             .attr("y", botCapY(0))
             .attr("text-anchor", "middle")
             .attr("dominant-baseline", "alphabetic")
-            .text((d) => d.value);
+            .text((d) => formatNumber(d.value));
 
         // Grow both fields — bars AND their value captions — outward from the
         // centre axis through ONE entry closure (a second `_runEntry` call would

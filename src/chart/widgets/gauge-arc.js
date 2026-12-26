@@ -7,6 +7,7 @@
 
 import { path } from "d3-path";
 import { select } from "d3-selection";
+import { formatNumber } from "../../text/format-number.js";
 
 import BaseWidget from "./base-widget.js";
 
@@ -162,13 +163,11 @@ function sanitizeValue(data) {
 }
 
 /**
- * One-decimal localised number, falling back to integer when the fractional
- * digit is zero so "100%" doesn't read as "100.0%".
+ * Number with at most one decimal, so "100%" doesn't read as "100.0%".
  *
  * @param {number} value
  * @returns {string}
  */
 function formatValue(value) {
-    const rounded = Math.round(value * 10) / 10;
-    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    return formatNumber(value, { maximumFractionDigits: 1 });
 }

@@ -151,6 +151,13 @@ const OPTION_ROWS = [
                     bad: ["diagonal", 3, null],
                     fallback: "vertical",
                 },
+                {
+                    name: "medianLabel",
+                    value: "Mediane",
+                    ok: ["Middle"],
+                    bad: ["", 5, null, undefined],
+                    fallback: "Median",
+                },
             ],
         },
     ],

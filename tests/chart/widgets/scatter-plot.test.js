@@ -37,6 +37,8 @@ describe("ScatterPlot", () => {
         ["a row that is null", [null]],
         ["a row that is missing", [undefined]],
         ["a value that is no number", [{ x: "abc", y: 5 }]],
+        ["an infinite year", [{ x: Number.POSITIVE_INFINITY, y: 5 }]],
+        ["an infinite value", [{ x: 1900, y: Number.POSITIVE_INFINITY }]],
         ["a count of zero", [{ x: 1900, y: 5, count: 0 }]],
         ["a value below zero", [{ x: 1900, y: -1 }]],
     ])("shows the empty state for %s", (_name, rows) => {
@@ -136,7 +138,7 @@ describe("ScatterPlot", () => {
         expect(document.querySelectorAll("#s svg.msc-scatter-plot")).toHaveLength(1);
     });
 
-    test("shows the given texts in the tooltip as text", () => {
+    test("shows the given texts in the tooltip as text and names the point with them", () => {
         const [point] = pointsOf([
             { x: 1900, y: 40, tooltipLabel: "Born <b>1900</b>", tooltip: "40 years" },
         ]);
@@ -144,6 +146,7 @@ describe("ScatterPlot", () => {
 
         expect(document.body.textContent).toContain("Born <b>1900</b>");
         expect(document.body.textContent).toContain("40 years");
+        expect(point.getAttribute("aria-label")).toBe("Born <b>1900</b>: 40 years");
     });
 
     test("shows the plain values in the tooltip of a row without texts", () => {

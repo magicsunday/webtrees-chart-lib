@@ -11,6 +11,7 @@ import { scaleLinear, scaleOrdinal, scalePoint } from "d3-scale";
 import { schemeTableau10 } from "d3-scale-chromatic";
 import { select } from "d3-selection";
 import { curveMonotoneX, area as d3Area, line as d3Line } from "d3-shape";
+import { formatNumber } from "../../text/format-number.js";
 import "d3-transition";
 
 import { stripAxisDomainPath } from "../axis/axis-chrome.js";
@@ -440,7 +441,7 @@ export default class LineChart extends BaseWidget {
             .ticks(5)
             .tickSize(-innerWidth)
             .tickPadding(8)
-            .tickFormat((value) => Number(value).toLocaleString());
+            .tickFormat((value) => formatNumber(Number(value)));
         inner
             .append("g")
             .attr("class", "msc-line-chart-y-axis msc-line-chart-y-axis--grid")
@@ -592,7 +593,7 @@ export default class LineChart extends BaseWidget {
         const points = seriesGroups
             .selectAll("circle.msc-line-chart-point")
             // Skip suppressed (null) points: no marker, no false age-0 dot, and
-            // no `null.toLocaleString()` in the aria-label below.
+            // no `formatNumber(null)` in the aria-label below.
             .data((s) =>
                 this._materialisePoints(s, categories).filter((point) => point.value !== null),
             )
@@ -608,7 +609,7 @@ export default class LineChart extends BaseWidget {
             .attr("role", "img")
             .attr("aria-label", (point) => {
                 const label = singleLineLabel(point.label);
-                return `${label}: ${(point.value ?? 0).toLocaleString()}`;
+                return `${label}: ${formatNumber(point.value ?? 0)}`;
             })
             .call(bindTooltipMarks, {
                 root: svg,
@@ -643,7 +644,7 @@ export default class LineChart extends BaseWidget {
                             if (v === null || v === undefined) {
                                 return "";
                             }
-                            return tooltipRow(s.name, v.toLocaleString() + yUnit);
+                            return tooltipRow(s.name, formatNumber(v) + yUnit);
                         });
                         // tooltipLines drops the "" placeholders a suppressed point
                         // contributes, so no explicit filter is needed here.
@@ -659,7 +660,7 @@ export default class LineChart extends BaseWidget {
                     if (isMultiSeries) {
                         const body =
                             point.tooltip === ""
-                                ? (point.value ?? 0).toLocaleString() + this._yUnit
+                                ? formatNumber(point.value ?? 0) + this._yUnit
                                 : point.tooltip;
                         tooltip.show(
                             event,
@@ -675,7 +676,7 @@ export default class LineChart extends BaseWidget {
                     // branch above.
                     const body =
                         point.tooltip === ""
-                            ? (point.value ?? 0).toLocaleString() + this._yUnit
+                            ? formatNumber(point.value ?? 0) + this._yUnit
                             : point.tooltip;
                     tooltip.show(event, tooltipLines(tooltipHeader(header), tooltipStat(body)));
                 },

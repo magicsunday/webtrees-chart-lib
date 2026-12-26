@@ -10,6 +10,7 @@ import { scaleOrdinal } from "d3-scale";
 import { schemeTableau10 } from "d3-scale-chromatic";
 import { select } from "d3-selection";
 import { arc as d3Arc } from "d3-shape";
+import { formatNumber } from "../../text/format-number.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
 import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
@@ -180,7 +181,7 @@ export default class ChordDiagram extends BaseWidget {
             .attr("aria-label", (d) => {
                 const label = labels[d.index] ?? "";
                 const total = d.value ?? 0;
-                return `${label}: ${total.toLocaleString()}`;
+                return `${label}: ${formatNumber(total)}`;
             });
 
         // Arc labels. dominant-baseline keeps the text centred on
@@ -227,7 +228,7 @@ export default class ChordDiagram extends BaseWidget {
                 const source = labels[d.source.index] ?? "";
                 const target = labels[d.target.index] ?? "";
                 const value = d.source.value ?? 0;
-                return `${source} ↔ ${target}: ${value.toLocaleString()}`;
+                return `${source} ↔ ${target}: ${formatNumber(value)}`;
             });
 
         const i18n = this.i18n;
@@ -237,7 +238,7 @@ export default class ChordDiagram extends BaseWidget {
                 value === 1
                     ? (i18n.tooltipValueSingular ?? "{count}")
                     : (i18n.tooltipValuePlural ?? "{count}");
-            return template.replace("{count}", value.toLocaleString());
+            return template.replace("{count}", formatNumber(value));
         };
         ribbons.call(bindTooltipMarks, {
             root: svg,
@@ -267,7 +268,7 @@ export default class ChordDiagram extends BaseWidget {
                     event,
                     tooltipLines(
                         tooltipHeader(labels[group.index] ?? ""),
-                        tooltipStat((group.value ?? 0).toLocaleString()),
+                        tooltipStat(formatNumber(group.value ?? 0)),
                     ),
                 ),
         });

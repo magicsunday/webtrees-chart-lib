@@ -8,6 +8,7 @@
 import { path as d3Path } from "d3-path";
 import { select } from "d3-selection";
 import { arc as d3Arc } from "d3-shape";
+import { formatNumber } from "../../text/format-number.js";
 
 import { truncateToFit } from "../../text/truncate-name.js";
 import {
@@ -235,7 +236,7 @@ export default class MonthRadial extends BaseWidget {
             .call(bindTooltipMarks, {
                 root: svg,
                 tooltip,
-                label: (d) => `${d.label}: ${d.value.toLocaleString()}`,
+                label: (d) => `${d.label}: ${formatNumber(d.value)}`,
                 show: (event, d) => {
                     const sub = typeof d.sub === "string" && d.sub !== "" ? tooltipSub(d.sub) : "";
                     // The consumer may supply a localised, pluralised value string
@@ -243,7 +244,7 @@ export default class MonthRadial extends BaseWidget {
                     const stat =
                         typeof d.tooltipValue === "string" && d.tooltipValue !== ""
                             ? d.tooltipValue
-                            : d.value.toLocaleString();
+                            : formatNumber(d.value);
                     tooltip.show(
                         event,
                         tooltipLines(tooltipHeader(d.label), sub, tooltipStat(stat)),

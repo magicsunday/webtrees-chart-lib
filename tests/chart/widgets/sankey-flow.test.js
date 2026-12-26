@@ -149,6 +149,20 @@ describe("SankeyFlow — tooltip composition (union: `→` header + escaped samp
     });
 });
 
+describe("SankeyFlow keyboard focus", () => {
+    test("the tooltip of a ribbon opens at the middle of its line", () => {
+        const svg = new SankeyFlow(makeTarget(), {}).draw(SAMPLE);
+        const ribbon = svg.querySelector("[data-msc-mark]");
+        ribbon.getBoundingClientRect = () => ({ left: 900, top: 900, width: 50, height: 50 });
+        ribbon.getScreenCTM = () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+        ribbon.getTotalLength = () => 100;
+        ribbon.getPointAtLength = (length) => ({ x: length, y: length + 10 });
+        ribbon.focus();
+        // The tooltip opens beside the point (50, 60), not beside the box.
+        expect(document.querySelector(".msc-chart-tooltip").style.left).toBe("64px");
+    });
+});
+
 describe("SankeyFlow — explicit relayout", () => {
     test("updates the existing geometry and leaves the deferred entry and link focus intact", () => {
         const host = makeTarget("k", { width: 800, height: 360 });

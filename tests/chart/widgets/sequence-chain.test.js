@@ -230,6 +230,21 @@ describe("SequenceChain — styled tooltip", () => {
         expect(tooltip.textContent).toContain("Ada Lovelace · rich detail");
     });
 
+    test("each bead opens the tooltip of its own item", () => {
+        makeTarget();
+        new SequenceChain("#t", {}).draw({
+            items: [
+                { id: "x", label: "Ada", sublabel: "", href: "#/x" },
+                { id: "y", label: "Bob", sublabel: "", href: "#/y" },
+            ],
+        });
+        const texts = [...document.querySelectorAll("#t a.msc-sequence-chain-bead")].map((bead) => {
+            bead.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+            return document.body.querySelector(".msc-chart-tooltip").textContent;
+        });
+        expect(texts).toEqual(["Ada", "Bob"]);
+    });
+
     test("a bead without a title falls back to label · sublabel", () => {
         makeTarget();
         new SequenceChain("#t", {}).draw({

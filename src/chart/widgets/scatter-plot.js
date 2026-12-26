@@ -40,8 +40,8 @@ const formatYear = (value) => formatNumber(value, { useGrouping: false });
  * Records with the same pair of values would lie exactly on top of each other.
  * The caller sends one row for them with their number in `count`, and the widget
  * gives the circle the opacity that so many translucent circles would add up to.
- * Dense places stay readable that way, and the number of nodes does not grow with
- * the number of records. The widget does not merge rows.
+ * Dense places stay readable that way, and further records of the same pair add
+ * no nodes. The widget does not merge rows.
  *
  * Styling hooks (the consumer's stylesheet owns the colour): `.msc-scatter-plot`
  * (root svg), the axis groups `.msc-scatter-plot-x-axis` and

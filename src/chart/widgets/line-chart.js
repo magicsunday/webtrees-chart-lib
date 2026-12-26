@@ -22,7 +22,7 @@ import {
     tooltipRow,
     tooltipStat,
 } from "../tooltip.js";
-import { bindTooltipMarks } from "../tooltip-marks.js";
+import { bindTooltipMarks, markLabel } from "../tooltip-marks.js";
 import { pickPositive } from "../util/coerce.js";
 import BaseWidget from "./base-widget.js";
 
@@ -593,7 +593,7 @@ export default class LineChart extends BaseWidget {
         const points = seriesGroups
             .selectAll("circle.msc-line-chart-point")
             // Skip suppressed (null) points: no marker, no false age-0 dot, and
-            // no `formatNumber(null)` in the aria-label below.
+            // no aria-label that reads "0".
             .data((s) =>
                 this._materialisePoints(s, categories).filter((point) => point.value !== null),
             )
@@ -607,10 +607,13 @@ export default class LineChart extends BaseWidget {
                 return resolveSeriesColour(this);
             })
             .attr("role", "img")
-            .attr("aria-label", (point) => {
-                const label = singleLineLabel(point.label);
-                return `${label}: ${formatNumber(point.value ?? 0)}`;
-            })
+            .attr("aria-label", (point) =>
+                markLabel(
+                    singleLineLabel(point.label),
+                    isMultiSeries ? point.seriesName : "",
+                    point.value ?? 0,
+                ),
+            )
             .call(bindTooltipMarks, {
                 root: svg,
                 tooltip,

@@ -22,7 +22,7 @@ import {
     tooltipRow,
     tooltipSub,
 } from "../tooltip.js";
-import { bindTooltipMarks } from "../tooltip-marks.js";
+import { bindTooltipMarks, markLabel } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -321,7 +321,7 @@ export default class StackedBar extends BaseWidget {
                 const seriesName = seriesNode?.getAttribute("data-series-name") ?? "";
                 const categoryIndex = categories.indexOf(String(segment.data.label));
                 const rawValue = Number(rows[categoryIndex]?.[seriesName]) || 0;
-                return `${segment.data.label} / ${seriesName}: ${formatNumber(rawValue)}`;
+                return markLabel(String(segment.data.label), seriesName, rawValue);
             });
 
         // Entry: each segment grows up from the baseline. Initial keyframe

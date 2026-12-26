@@ -14,7 +14,7 @@ import "d3-transition";
 
 import { roundedBarPath } from "../bars/rounded-bar-path.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
-import { bindTooltipMarks } from "../tooltip-marks.js";
+import { bindTooltipMarks, markLabel } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -334,7 +334,7 @@ export default class MirrorHistogram extends BaseWidget {
             .call(bindTooltipMarks, {
                 root: svg,
                 tooltip,
-                label: (d) => `${d.label}: ${formatNumber(d.value)}`,
+                label: (d) => markLabel(d.label, this.topLabel, d.value),
                 show: (event, d) => tooltip.show(event, tooltipHtml(d)),
             });
 
@@ -350,7 +350,7 @@ export default class MirrorHistogram extends BaseWidget {
             .call(bindTooltipMarks, {
                 root: svg,
                 tooltip,
-                label: (d) => `${d.label}: ${formatNumber(d.value)}`,
+                label: (d) => markLabel(d.label, this.bottomLabel, d.value),
                 show: (event, d) => tooltip.show(event, tooltipHtml(d)),
             });
 

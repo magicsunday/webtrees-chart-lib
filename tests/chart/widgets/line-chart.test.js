@@ -200,11 +200,11 @@ describe("LineChart — multi-series rendering", () => {
         expect(groups[1].getAttribute("class")).toContain("female");
     });
 
-    test("aria-label per point encodes category + value", () => {
+    test("aria-label per point encodes category, line and value", () => {
         makeTarget();
         new LineChart("#l", {}).draw(MULTI_SAMPLE);
         const first = document.querySelector("#l svg circle.msc-line-chart-point");
-        expect(first?.getAttribute("aria-label")).toBe("1900s: 65");
+        expect(first?.getAttribute("aria-label")).toBe("1900s / Male: 65");
     });
 
     test("multi-series renders a legend with one swatch+label per series", () => {

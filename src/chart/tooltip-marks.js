@@ -5,9 +5,14 @@
  * LICENSE file distributed with this source code.
  */
 
+import { formatNumber } from "../text/format-number.js";
+
 /** @typedef {import("d3-selection").Selection<any, any, any, any>} Root */
 
-/** Names the marks of one chart, so the arrow keys find them in document order. */
+/**
+ * Names the marks of one chart, so the arrow keys find them in document order.
+ * Stylesheets of the consumers select it for the focus ring.
+ */
 const MARK_ATTRIBUTE = "data-msc-mark";
 
 /** The step through the marks of a chart per key, in a chart that reads from left to right. */
@@ -105,6 +110,20 @@ function upperMiddle(mark) {
     }
 
     return { clientX: box.left + box.width / 2, clientY: box.top };
+}
+
+/**
+ * Name a mark for screen readers. The series tells marks apart that share a place
+ * on the axis, such as the two sides of a mirrored chart.
+ *
+ * @param {string} place  The place on the axis.
+ * @param {string} series The name of the series, empty when the chart names none.
+ * @param {number} value  The value of the mark.
+ *
+ * @returns {string} The name.
+ */
+export function markLabel(place, series, value) {
+    return `${series === "" ? place : `${place} / ${series}`}: ${formatNumber(value)}`;
 }
 
 /**

@@ -289,21 +289,18 @@ export default class WorldMap extends BaseWidget {
         const tooltip = createChartTooltip();
 
         /**
-         * @param {{properties?: {name?: unknown} | null}}       feature
-         * @param {{code: string, label?: string, count: number}} row
+         * Return the name of a country with data and its formatted number.
+         *
+         * @param {{properties?: {[key: string]: unknown} | null}} feature
+         *
+         * @returns {[string, string]}
          */
-        const tooltipHtml = (feature, row) => {
+        const caption = (feature) => {
             const iso = upperIso(feature);
-            const label = row?.label ?? feature.properties?.name ?? iso;
-            const count = row?.count ?? 0;
-            return tooltipLines(tooltipHeader(String(label)), tooltipStat(formatNumber(count)));
-        };
+            const row = /** @type {{label?: string, count: number}} */ (byIso.get(iso));
 
-        /** @param {Parameters<typeof upperIso>[0]} feature */
-        const rowOf = (feature) =>
-            /** @type {{code: string, label?: string, count: number}} */ (
-                byIso.get(upperIso(feature))
-            );
+            return [String(row.label ?? feature.properties?.name ?? iso), formatNumber(row.count)];
+        };
 
         // Countries without data stay quiet. A tooltip that shows "0" reads as
         // noise on a map covered in unused territories.
@@ -312,9 +309,11 @@ export default class WorldMap extends BaseWidget {
             .call(bindTooltipMarks, {
                 root: svg,
                 tooltip,
-                show: (event, feature) => tooltip.show(event, tooltipHtml(feature, rowOf(feature))),
-                label: (feature) =>
-                    `${rowOf(feature).label ?? upperIso(feature)}: ${formatNumber(rowOf(feature).count)}`,
+                show: (event, feature) => {
+                    const [name, count] = caption(feature);
+                    tooltip.show(event, tooltipLines(tooltipHeader(name), tooltipStat(count)));
+                },
+                label: (feature) => caption(feature).join(": "),
             });
 
         return /** @type {SVGSVGElement} */ (svg.node());

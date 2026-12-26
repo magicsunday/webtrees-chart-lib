@@ -23,7 +23,7 @@ import { formatNumber } from "../../text/format-number.js";
 
 import { roundedBarPath } from "../bars/rounded-bar-path.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
-import { bindTooltipMarks } from "../tooltip-marks.js";
+import { bindTooltipMarks, markLabel } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 /**
@@ -665,7 +665,7 @@ export default class DivergingBarChart extends BaseWidget {
             .call(bindTooltipMarks, {
                 root: svg,
                 tooltip,
-                label: (r) => `${r.band}: ${formatNumber(r.left)}`,
+                label: (r) => markLabel(r.band, this.leftLabel, r.left),
                 show: (event, r) => tooltip.show(event, tip(r.band, r.left)),
             });
 
@@ -693,7 +693,7 @@ export default class DivergingBarChart extends BaseWidget {
             .call(bindTooltipMarks, {
                 root: svg,
                 tooltip,
-                label: (r) => `${r.band}: ${formatNumber(r.right)}`,
+                label: (r) => markLabel(r.band, this.rightLabel, r.right),
                 show: (event, r) => tooltip.show(event, tip(r.band, r.right)),
             });
 

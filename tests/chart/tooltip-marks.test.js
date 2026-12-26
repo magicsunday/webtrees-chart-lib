@@ -140,6 +140,26 @@ describe("bindTooltipMarks", () => {
         expect(chart.hide).toHaveBeenCalledWith("b", mark);
     });
 
+    test.each([
+        ["keyboard", true, 40],
+        ["pointer", false, 900],
+    ])(
+        "a focus from the %s opens the tooltip at the place of the mark after it",
+        (_name, isVisible, clientY) => {
+            const mark = chart.marks[1];
+            let top = 900;
+            mark.getBoundingClientRect = () => ({ left: 100, top, width: 20, height: 10 });
+            mark.matches = (selector) => selector === ":focus-visible" && isVisible;
+            mark.scrollIntoView = jest.fn(({ behavior }) => {
+                if (behavior === "instant") {
+                    top = 40;
+                }
+            });
+            mark.focus();
+            expect(chart.show).toHaveBeenCalledWith({ clientX: 110, clientY }, "b", mark);
+        },
+    );
+
     test("the tooltip of a bar without a height opens at the place of the bar", () => {
         const { marks, show } = drawRects([{ x: 10 }]);
         const [mark] = marks;

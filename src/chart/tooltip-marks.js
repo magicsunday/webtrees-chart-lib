@@ -173,6 +173,12 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
         .on("mouseleave", close)
         .on("focus", function (_event, datum) {
             setTabStop(marksOf(root), this);
+            if (this.matches(":focus-visible")) {
+                // On a page with smooth scrolling the mark is still on its way when
+                // the focus arrives, so end the scroll before measuring the place.
+                // jsdom does not offer the method.
+                this.scrollIntoView?.({ behavior: "instant", block: "nearest", inline: "nearest" });
+            }
             show(upperMiddle(this), datum, this);
         })
         .on("blur", close)

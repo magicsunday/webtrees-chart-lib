@@ -231,8 +231,8 @@ export function createChartTooltip() {
      */
     const show = (event, html) => {
         element.innerHTML = html;
-        // A tap focuses the mark as well, and its focus handler passes coordinates
-        // too, so only a focus the browser shows as one counts as the keyboard.
+        // A focus that the browser does not show passes coordinates too when no
+        // pointer is on the mark, so only a visible one counts as the keyboard.
         const isKeyboard =
             !(event instanceof Event) && document.activeElement?.matches(":focus-visible") === true;
         element.dataset[KEYBOARD] = String(isKeyboard);

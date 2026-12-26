@@ -156,6 +156,13 @@ export function markLabel(place, series, value) {
 }
 
 /**
+ * The mark whose tooltip is open. The charts of a page share one tooltip.
+ *
+ * @type {Element | null}
+ */
+let shownMark = null;
+
+/**
  * Open the tooltip of a chart for the mouse and for the keyboard. The marks of
  * one chart share a single tab stop, and the arrow keys, Home and End move
  * between them. A chart can bind several selections to the same root, their marks
@@ -191,8 +198,19 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
      * @param {Datum} datum  The datum of the mark.
      */
     const close = function (_event, datum) {
+        shownMark = null;
         tooltip.hide();
         hide?.(datum, this);
+    };
+
+    /**
+     * @param {MouseEvent | {clientX: number, clientY: number}} event The place of the tooltip.
+     * @param {Datum}                                           datum The datum of the mark.
+     * @param {Element}                                         mark  The mark.
+     */
+    const open = (event, datum, mark) => {
+        shownMark = mark;
+        show(event, datum, mark);
     };
 
     selection
@@ -200,11 +218,17 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
         .attr("tabindex", "-1")
         .on("mouseover", function (event, datum) {
             pointer = event;
-            show(event, datum, this);
+            open(event, datum, this);
         })
-        .on("mousemove", (event) => {
+        .on("mousemove", function (event, datum) {
             pointer = event;
-            tooltip.move(event);
+
+            if (shownMark === this) {
+                tooltip.move(event);
+            } else {
+                // The keyboard has opened the tooltip of another mark in the meantime.
+                open(event, datum, this);
+            }
         })
         .on("mouseleave", function (event, datum) {
             pointer = null;
@@ -216,7 +240,7 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
             if (!this.matches(":focus-visible") && pointer !== null) {
                 // The mark that loses the focus has closed the shared tooltip, so
                 // open it again where the pointer is.
-                show(pointer, datum, this);
+                open(pointer, datum, this);
                 return;
             }
 
@@ -227,7 +251,7 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
                 this.scrollIntoView?.({ behavior: "instant", block: "nearest", inline: "nearest" });
             }
 
-            show(anchorPoint(this), datum, this);
+            open(anchorPoint(this), datum, this);
         })
         .on("blur", close)
         .on("keydown", function (event) {

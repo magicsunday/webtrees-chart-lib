@@ -182,6 +182,16 @@ describe("bindTooltipMarks", () => {
             expect(chart.show.mock.calls[0][0]).toBe(move);
         });
 
+        test("a move after a press only moves the tooltip that the press has opened again", () => {
+            chart.marks[0].focus();
+            mark.dispatchEvent(new MouseEvent("mouseover"));
+            mark.focus();
+            chart.show.mockClear();
+            mark.dispatchEvent(new MouseEvent("mousemove"));
+            expect(chart.show).not.toHaveBeenCalled();
+            expect(chart.tooltip.move).toHaveBeenCalledTimes(1);
+        });
+
         test("a focus after the pointer has left opens the tooltip at the mark", () => {
             mark.dispatchEvent(new MouseEvent("mouseleave"));
             mark.focus();
@@ -213,6 +223,49 @@ describe("bindTooltipMarks", () => {
         bindTooltipMarks(circles, { root: select("#chart"), tooltip, show });
         mark.focus();
         expect(show).toHaveBeenCalledWith({ clientX: 280, clientY: 330 }, "a", mark);
+    });
+
+    test("a pointer move shows its own mark again after the keyboard went to another one", () => {
+        const [first, second] = chart.marks;
+        first.dispatchEvent(new MouseEvent("mouseover"));
+        first.focus();
+        press(first, "ArrowRight");
+        expect(chart.show).toHaveBeenLastCalledWith(expect.anything(), "b", second);
+        chart.show.mockClear();
+
+        const move = new MouseEvent("mousemove", { clientX: 33 });
+        first.dispatchEvent(move);
+        expect(chart.show.mock.calls).toEqual([[move, "a", first]]);
+        expect(chart.show.mock.calls[0][0]).toBe(move);
+        expect(chart.tooltip.move).not.toHaveBeenCalled();
+
+        first.dispatchEvent(new MouseEvent("mousemove", { clientX: 34 }));
+        expect(chart.show).toHaveBeenCalledTimes(1);
+        expect(chart.tooltip.move).toHaveBeenCalledTimes(1);
+    });
+
+    test("a pointer move shows its own mark again after the focus went to another chart", () => {
+        const [first] = chart.marks;
+        const other = document.createElement("div");
+        document.body.append(other);
+        const marks = select(other).selectAll("span").data(["x"]).join("span");
+        bindTooltipMarks(marks, { root: select(other), tooltip: chart.tooltip, show: jest.fn() });
+
+        first.dispatchEvent(new MouseEvent("mouseover"));
+        marks.node().focus();
+        chart.show.mockClear();
+        first.dispatchEvent(new MouseEvent("mousemove"));
+        expect(chart.show).toHaveBeenCalledWith(expect.anything(), "a", first);
+    });
+
+    test("a pointer move shows the tooltip again after the focus has left the chart", () => {
+        const [first] = chart.marks;
+        first.focus();
+        first.dispatchEvent(new MouseEvent("mouseover"));
+        document.getElementById("before").focus();
+        chart.show.mockClear();
+        first.dispatchEvent(new MouseEvent("mousemove"));
+        expect(chart.show).toHaveBeenCalledWith(expect.anything(), "a", first);
     });
 
     test.each([

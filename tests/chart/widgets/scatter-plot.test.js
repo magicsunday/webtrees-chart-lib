@@ -39,6 +39,7 @@ describe("ScatterPlot", () => {
         ["a value that is no number", [{ x: "abc", y: 5 }]],
         ["an infinite year", [{ x: Number.POSITIVE_INFINITY, y: 5 }]],
         ["an infinite value", [{ x: 1900, y: Number.POSITIVE_INFINITY }]],
+        ["an infinite count", [{ x: 1900, y: 5, count: Number.POSITIVE_INFINITY }]],
         ["a count of zero", [{ x: 1900, y: 5, count: 0 }]],
         ["a value below zero", [{ x: 1900, y: -1 }]],
     ])("shows the empty state for %s", (_name, rows) => {
@@ -53,7 +54,15 @@ describe("ScatterPlot", () => {
         ]);
 
         expect(Number(high.getAttribute("cx"))).toBeGreaterThan(Number(low.getAttribute("cx")));
-        expect(Number(high.getAttribute("cy"))).toBeLessThan(Number(low.getAttribute("cy")));
+        // A quarter of the plot height above the baseline, because the axis starts at zero.
+        expect(Number(low.getAttribute("cy"))).toBe(171);
+        expect(Number(high.getAttribute("cy"))).toBe(0);
+    });
+
+    test("ariaLabel option lands on the host <svg>", () => {
+        pointsOf([{ x: 1900, y: 40 }], { ariaLabel: "Age at death" });
+
+        expect(document.querySelector("#s svg").getAttribute("aria-label")).toBe("Age at death");
     });
 
     test("draws a value of zero on the baseline", () => {

@@ -203,15 +203,17 @@ describe("bindTooltipMarks", () => {
     });
 
     test.each([
-        ["without a fill opens at the middle of its line", "none", { clientX: 210, clientY: 275 }],
-        ["with a fill opens at its upper middle", "red", { clientX: 9, clientY: 3 }],
-        ["with an empty box opens at that box", "red", { clientX: 7, clientY: 3 }, 0],
-    ])("the tooltip of a path %s", (_name, fill, point, size = 4) => {
+        ["without a fill opens at the middle of its line", "none", [4, 800], [210, 275]],
+        ["with a fill opens at its upper middle", "red", [4, 800], [9, 3]],
+        ["without a width opens at its upper end", "red", [0, 800], [7, 3]],
+        ["without a height opens at its middle", "red", [4, 0], [9, 3]],
+        ["with an empty box opens at the middle of its line", "red", [0, 0], [210, 275]],
+    ])("the tooltip of a path %s", (_name, fill, [width, height], [clientX, clientY]) => {
         document.body.innerHTML = `<svg id="chart"><path fill="${fill}"></path></svg>`;
         const show = jest.fn();
         const paths = select("#chart").selectAll("path").data(["a"]);
         const mark = paths.node();
-        mark.getBoundingClientRect = () => ({ left: 7, top: 3, width: size, height: size * 200 });
+        mark.getBoundingClientRect = () => ({ left: 7, top: 3, width, height });
         mark.getScreenCTM = () => ({ a: 2, b: 1, c: 4, d: 3, e: 100, f: 200 });
         mark.getTotalLength = () => 50;
         mark.getPointAtLength = (length) => ({ x: length - 10, y: 20 });
@@ -221,7 +223,7 @@ describe("bindTooltipMarks", () => {
             show,
         });
         mark.focus();
-        expect(show).toHaveBeenCalledWith(point, "a", mark);
+        expect(show).toHaveBeenCalledWith({ clientX, clientY }, "a", mark);
     });
 
     test("the mouse opens, moves and closes the tooltip", () => {

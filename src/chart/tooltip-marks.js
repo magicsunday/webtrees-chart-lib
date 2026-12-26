@@ -99,18 +99,21 @@ function toWindow(matrix, { x, y }) {
 
 /**
  * Return the point of a mark that its tooltip opens at, in the coordinates of the
- * window. This is the upper middle of its box, with two exceptions. The browser
- * reports an empty box in the corner of the chart for a `rect` without a height,
- * such as a zero segment, so its attributes give the place then. The box of a
- * `path` without a fill can reach far beyond a wide stroke, so such a path gives
- * the middle of its line.
+ * window. This is the upper middle of its box, unless the box is misleading. A
+ * browser can report an empty box in the corner of the chart for a mark without
+ * an area, such as a zero segment. The attributes of a `rect` give the place then,
+ * and a `path` gives the middle of its line. A `path` without a fill does so as
+ * well, because its box can reach far beyond a wide stroke.
  *
  * @param {Element} mark The mark.
  *
  * @returns {{clientX: number, clientY: number}} The point.
  */
 function anchorPoint(mark) {
-    if (mark.tagName === "path" && mark.getAttribute("fill") === "none") {
+    const box = mark.getBoundingClientRect();
+    const isEmpty = box.width === 0 && box.height === 0;
+
+    if (mark.tagName === "path" && (isEmpty || mark.getAttribute("fill") === "none")) {
         const path = /** @type {SVGPathElement} */ (mark);
         // jsdom has no layout and does not offer the methods.
         const matrix = path.getScreenCTM?.();
@@ -120,9 +123,7 @@ function anchorPoint(mark) {
         }
     }
 
-    const box = mark.getBoundingClientRect();
-
-    if (box.width === 0 && box.height === 0 && mark.tagName === "rect") {
+    if (mark.tagName === "rect" && isEmpty) {
         const matrix = /** @type {SVGGraphicsElement} */ (mark).getScreenCTM?.();
 
         if (matrix) {

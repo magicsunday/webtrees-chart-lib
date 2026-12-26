@@ -202,6 +202,19 @@ describe("bindTooltipMarks", () => {
         expect(show).toHaveBeenLastCalledWith({ clientX: 9, clientY: 9 }, { x: 10 }, mark);
     });
 
+    test("a circle without a radius opens the tooltip at its center", () => {
+        document.body.innerHTML = '<svg id="chart"><circle cx="10" cy="40" r="0"></circle></svg>';
+        const show = jest.fn();
+        const circles = select("#chart").selectAll("circle").data(["a"]);
+        const mark = circles.node();
+        mark.getBoundingClientRect = () => ({ left: 7, top: 9, width: 0, height: 0 });
+        mark.getScreenCTM = () => ({ a: 2, b: 1, c: 4, d: 3, e: 100, f: 200 });
+        const tooltip = { move: jest.fn(), hide: jest.fn() };
+        bindTooltipMarks(circles, { root: select("#chart"), tooltip, show });
+        mark.focus();
+        expect(show).toHaveBeenCalledWith({ clientX: 280, clientY: 330 }, "a", mark);
+    });
+
     test.each([
         ["without a fill opens at the middle of its line", "none", [4, 800], [210, 275]],
         ["with a fill opens at its upper middle", "red", [4, 800], [9, 3]],

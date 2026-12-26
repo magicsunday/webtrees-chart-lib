@@ -101,9 +101,10 @@ function toWindow(matrix, { x, y }) {
  * Return the point of a mark that its tooltip opens at, in the coordinates of the
  * window. This is the upper middle of its box, unless the box is misleading. A
  * browser can report an empty box in the corner of the chart for a mark without
- * an area, such as a zero segment. The attributes of a `rect` give the place then,
- * and a `path` gives the middle of its line. A `path` without a fill does so as
- * well, because its box can reach far beyond a wide stroke.
+ * an area, such as a zero segment or a dot that the entrance has not opened yet.
+ * The attributes of a `rect` or a `circle` give the place then, and a `path` gives
+ * the middle of its line. A `path` without a fill does so as well, because its box
+ * can reach far beyond a wide stroke.
  *
  * @param {Element} mark The mark.
  *
@@ -123,14 +124,17 @@ function anchorPoint(mark) {
         }
     }
 
-    if (mark.tagName === "rect" && isEmpty) {
+    if ((mark.tagName === "rect" || mark.tagName === "circle") && isEmpty) {
         const matrix = /** @type {SVGGraphicsElement} */ (mark).getScreenCTM?.();
+        const number = (/** @type {string} */ name) => Number(mark.getAttribute(name));
 
         if (matrix) {
-            return toWindow(matrix, {
-                x: Number(mark.getAttribute("x")) + Number(mark.getAttribute("width")) / 2,
-                y: Number(mark.getAttribute("y")),
-            });
+            return toWindow(
+                matrix,
+                mark.tagName === "circle"
+                    ? { x: number("cx"), y: number("cy") }
+                    : { x: number("x") + number("width") / 2, y: number("y") },
+            );
         }
     }
 

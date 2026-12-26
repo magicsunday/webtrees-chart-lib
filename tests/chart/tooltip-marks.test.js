@@ -164,13 +164,35 @@ describe("bindTooltipMarks", () => {
         const { marks, show } = drawRects([{ x: 10 }]);
         const [mark] = marks;
         mark.getBoundingClientRect = () => ({ left: 7, top: 9, width: 0, height: 0 });
-        mark.getScreenCTM = () => ({ a: 2, b: 0, c: 0, d: 3, e: 100, f: 200 });
+        mark.getScreenCTM = () => ({ a: 2, b: 1, c: 4, d: 3, e: 100, f: 200 });
         mark.focus();
-        expect(show).toHaveBeenCalledWith({ clientX: 160, clientY: 320 }, { x: 10 }, mark);
+        expect(show).toHaveBeenCalledWith({ clientX: 320, clientY: 350 }, { x: 10 }, mark);
         mark.blur();
         mark.getBoundingClientRect = () => ({ left: 7, top: 9, width: 4, height: 1 });
         mark.focus();
         expect(show).toHaveBeenLastCalledWith({ clientX: 9, clientY: 9 }, { x: 10 }, mark);
+    });
+
+    test.each([
+        ["without a fill opens at the middle of its line", "none", { clientX: 210, clientY: 275 }],
+        ["with a fill opens at its upper middle", "red", { clientX: 9, clientY: 3 }],
+        ["with an empty box opens at that box", "red", { clientX: 7, clientY: 3 }, 0],
+    ])("the tooltip of a path %s", (_name, fill, point, size = 4) => {
+        document.body.innerHTML = `<svg id="chart"><path fill="${fill}"></path></svg>`;
+        const show = jest.fn();
+        const paths = select("#chart").selectAll("path").data(["a"]);
+        const mark = paths.node();
+        mark.getBoundingClientRect = () => ({ left: 7, top: 3, width: size, height: size * 200 });
+        mark.getScreenCTM = () => ({ a: 2, b: 1, c: 4, d: 3, e: 100, f: 200 });
+        mark.getTotalLength = () => 50;
+        mark.getPointAtLength = (length) => ({ x: length - 10, y: 20 });
+        bindTooltipMarks(paths, {
+            root: select("#chart"),
+            tooltip: { move: jest.fn(), hide: jest.fn() },
+            show,
+        });
+        mark.focus();
+        expect(show).toHaveBeenCalledWith(point, "a", mark);
     });
 
     test("the mouse opens, moves and closes the tooltip", () => {

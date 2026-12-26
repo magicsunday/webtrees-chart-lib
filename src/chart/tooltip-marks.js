@@ -83,29 +83,53 @@ function markForKey(marks, current, key) {
 }
 
 /**
- * Return the upper middle of a mark in the coordinates of the window. The browser
+ * Convert a point of an SVG element into the coordinates of the window.
+ *
+ * @param {DOMMatrix}              matrix The matrix from the element to the window.
+ * @param {{x: number, y: number}} point  The point in the coordinates of the element.
+ *
+ * @returns {{clientX: number, clientY: number}} The point in the window.
+ */
+function toWindow(matrix, { x, y }) {
+    return {
+        clientX: matrix.a * x + matrix.c * y + matrix.e,
+        clientY: matrix.b * x + matrix.d * y + matrix.f,
+    };
+}
+
+/**
+ * Return the point of a mark that its tooltip opens at, in the coordinates of the
+ * window. This is the upper middle of its box, with two exceptions. The browser
  * reports an empty box in the corner of the chart for a `rect` without a height,
- * such as a zero segment, so its attributes give the place then.
+ * such as a zero segment, so its attributes give the place then. The box of a
+ * `path` without a fill can reach far beyond a wide stroke, so such a path gives
+ * the middle of its line.
  *
  * @param {Element} mark The mark.
  *
  * @returns {{clientX: number, clientY: number}} The point.
  */
-function upperMiddle(mark) {
+function anchorPoint(mark) {
+    if (mark.tagName === "path" && mark.getAttribute("fill") === "none") {
+        const path = /** @type {SVGPathElement} */ (mark);
+        // jsdom has no layout and does not offer the methods.
+        const matrix = path.getScreenCTM?.();
+
+        if (matrix) {
+            return toWindow(matrix, path.getPointAtLength(path.getTotalLength() / 2));
+        }
+    }
+
     const box = mark.getBoundingClientRect();
 
     if (box.width === 0 && box.height === 0 && mark.tagName === "rect") {
-        // jsdom has no layout and does not offer the method.
         const matrix = /** @type {SVGGraphicsElement} */ (mark).getScreenCTM?.();
 
         if (matrix) {
-            const x = Number(mark.getAttribute("x")) + Number(mark.getAttribute("width")) / 2;
-            const y = Number(mark.getAttribute("y"));
-
-            return {
-                clientX: matrix.a * x + matrix.c * y + matrix.e,
-                clientY: matrix.b * x + matrix.d * y + matrix.f,
-            };
+            return toWindow(matrix, {
+                x: Number(mark.getAttribute("x")) + Number(mark.getAttribute("width")) / 2,
+                y: Number(mark.getAttribute("y")),
+            });
         }
     }
 
@@ -132,8 +156,8 @@ export function markLabel(place, series, value) {
  * between them. A chart can bind several selections to the same root, their marks
  * then form one sequence in document order.
  *
- * `show` receives the mouse event, or the upper middle of the mark when the
- * keyboard focus opens the tooltip. `label` names marks that carry no text for
+ * `show` receives the mouse event, or a point of the mark when the keyboard focus
+ * opens the tooltip. `label` names marks that carry no text for
  * screen readers of their own and gives them the role of an image.
  *
  * @template Datum
@@ -179,7 +203,7 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
                 // jsdom does not offer the method.
                 this.scrollIntoView?.({ behavior: "instant", block: "nearest", inline: "nearest" });
             }
-            show(upperMiddle(this), datum, this);
+            show(anchorPoint(this), datum, this);
         })
         .on("blur", close)
         .on("keydown", function (event) {

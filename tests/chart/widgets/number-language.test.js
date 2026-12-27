@@ -320,6 +320,21 @@ describe("numbers follow the language of the page", () => {
         expect(size * 0.6 * "1,526,000,000".length).toBeLessThanOrEqual(radius * 1.6 + 0.001);
     });
 
+    test("the share in the tooltip of a stacked bar", () => {
+        document.documentElement.lang = "ar-EG";
+        const el = makeTarget();
+        new StackedBar(el, {}).draw({
+            categories: ["A"],
+            series: [
+                { name: "One", data: [1] },
+                { name: "Two", data: [3] },
+            ],
+        });
+        el.querySelector('[tabindex="0"]').focus();
+
+        expect(document.querySelector(".msc-chart-tooltip__row").textContent).toMatch(/\(٢٥%\)$/);
+    });
+
     test("the sample size of a box", () => {
         document.documentElement.lang = "de";
         const el = makeTarget();

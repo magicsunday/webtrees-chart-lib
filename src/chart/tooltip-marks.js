@@ -218,7 +218,12 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
         .attr("tabindex", "-1")
         .on("mouseover", function (event, datum) {
             pointer = event;
-            open(event, datum, this);
+
+            // A page that scrolls a chart under a resting mouse sends this event as
+            // well, so the tooltip of the keyboard stays until the mouse moves.
+            if (!shownMark?.matches(":focus-visible")) {
+                open(event, datum, this);
+            }
         })
         .on("mousemove", function (event, datum) {
             pointer = event;
@@ -232,7 +237,11 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
         })
         .on("mouseleave", function (event, datum) {
             pointer = null;
-            close.call(this, event, datum);
+
+            // The mark with the keyboard focus can scroll away from a resting mouse.
+            if (shownMark === this && !this.matches(":focus-visible")) {
+                close.call(this, event, datum);
+            }
         })
         .on("focus", function (_event, datum) {
             setTabStop(marksOf(root), this);

@@ -147,8 +147,7 @@ function bindDismissal(element) {
 /**
  * Build a follow-cursor chart tooltip that lives on `document.body` and uses
  * `position: fixed`. Every chart on the page shares this one element, which keeps
- * the DOM lean. The mark that was hovered or focused last fills it, and leaving
- * any mark closes it.
+ * the DOM lean. {@see bindTooltipMarks} decides which mark fills it.
  *
  * The CSS for `.msc-chart-tooltip` (base styling) and the `__stat`/`__meta`
  * modifier classes is the consumer's responsibility — chart-lib ships markup

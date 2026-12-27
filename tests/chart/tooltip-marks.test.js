@@ -263,6 +263,39 @@ describe("bindTooltipMarks", () => {
         expect(chart.show).toHaveBeenCalledWith(expect.anything(), "a", first);
     });
 
+    test("a chart that scrolls under a resting mouse keeps the tooltip of the keyboard", () => {
+        const [first, second, third] = chart.marks;
+        first.dispatchEvent(new MouseEvent("mouseover"));
+        second.focus();
+        chart.show.mockClear();
+        chart.tooltip.hide.mockClear();
+
+        first.dispatchEvent(new MouseEvent("mouseleave"));
+        third.dispatchEvent(new MouseEvent("mouseover"));
+        expect(chart.show).not.toHaveBeenCalled();
+        expect(chart.tooltip.hide).not.toHaveBeenCalled();
+        expect(chart.hide).not.toHaveBeenCalled();
+
+        third.dispatchEvent(new MouseEvent("mousemove"));
+        expect(chart.show).toHaveBeenCalledWith(expect.anything(), "c", third);
+
+        third.dispatchEvent(new MouseEvent("mouseleave"));
+        first.dispatchEvent(new MouseEvent("mouseover"));
+        expect(chart.show).toHaveBeenLastCalledWith(expect.anything(), "a", first);
+    });
+
+    test("a focused mark that scrolls away from a resting mouse keeps its tooltip", () => {
+        const [first] = chart.marks;
+        first.dispatchEvent(new MouseEvent("mouseover"));
+        first.focus();
+        chart.tooltip.hide.mockClear();
+        chart.hide.mockClear();
+
+        first.dispatchEvent(new MouseEvent("mouseleave"));
+        expect(chart.tooltip.hide).not.toHaveBeenCalled();
+        expect(chart.hide).not.toHaveBeenCalled();
+    });
+
     test("a pointer move shows the tooltip again after the focus has left the chart", () => {
         const [first] = chart.marks;
         first.focus();

@@ -156,11 +156,12 @@ export function markLabel(place, series, value) {
 }
 
 /**
- * The mark whose tooltip is open. The charts of a page share one tooltip.
+ * The mark whose tooltip is open, and what takes back the highlight of its chart.
+ * The charts of a page share one tooltip.
  *
- * @type {Element | null}
+ * @type {{mark: Element, undo: () => void} | null}
  */
-let shownMark = null;
+let shown = null;
 
 /**
  * Open the tooltip of a chart for the mouse and for the keyboard. The marks of
@@ -191,16 +192,11 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
     /** The last mouse event on the mark under the pointer. @type {MouseEvent | null} */
     let pointer = null;
 
-    /**
-     * @this {Element}
-     *
-     * @param {Event} _event The event that closes the tooltip.
-     * @param {Datum} datum  The datum of the mark.
-     */
-    const close = function (_event, datum) {
-        shownMark = null;
+    /** Close the tooltip, whichever mark it shows. */
+    const close = () => {
+        shown?.undo();
+        shown = null;
         tooltip.hide();
-        hide?.(datum, this);
     };
 
     /**
@@ -209,7 +205,8 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
      * @param {Element}                                         mark  The mark.
      */
     const open = (event, datum, mark) => {
-        shownMark = mark;
+        shown?.undo();
+        shown = { mark, undo: () => hide?.(datum, mark) };
         show(event, datum, mark);
     };
 
@@ -221,26 +218,26 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
 
             // A page that scrolls a chart under a resting mouse sends this event as
             // well, so the tooltip of the keyboard stays until the mouse moves.
-            if (!shownMark?.matches(":focus-visible")) {
+            if (!shown?.mark.matches(":focus-visible")) {
                 open(event, datum, this);
             }
         })
         .on("mousemove", function (event, datum) {
             pointer = event;
 
-            if (shownMark === this) {
+            if (shown?.mark === this) {
                 tooltip.move(event);
             } else {
                 // The tooltip shows another mark, or losing the focus has closed it.
                 open(event, datum, this);
             }
         })
-        .on("mouseleave", function (event, datum) {
+        .on("mouseleave", function () {
             pointer = null;
 
             // The mark with the keyboard focus can scroll away from a resting mouse.
-            if (shownMark === this && !this.matches(":focus-visible")) {
-                close.call(this, event, datum);
+            if (shown?.mark === this && !this.matches(":focus-visible")) {
+                close();
             }
         })
         .on("focus", function (_event, datum) {

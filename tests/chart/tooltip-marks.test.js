@@ -269,6 +269,7 @@ describe("bindTooltipMarks", () => {
         second.focus();
         chart.show.mockClear();
         chart.tooltip.hide.mockClear();
+        chart.hide.mockClear();
 
         first.dispatchEvent(new MouseEvent("mouseleave"));
         third.dispatchEvent(new MouseEvent("mouseover"));
@@ -294,6 +295,30 @@ describe("bindTooltipMarks", () => {
         first.dispatchEvent(new MouseEvent("mouseleave"));
         expect(chart.tooltip.hide).not.toHaveBeenCalled();
         expect(chart.hide).not.toHaveBeenCalled();
+    });
+
+    test.each([
+        ["the keyboard", (mark) => mark.focus()],
+        ["the mouse", (mark) => mark.dispatchEvent(new MouseEvent("mouseover"))],
+    ])("a mark that %s opens takes back the highlight of the mark before it", (_name, openMark) => {
+        const [first, second] = chart.marks;
+        first.dispatchEvent(new MouseEvent("mouseover"));
+
+        openMark(second);
+        expect(chart.hide.mock.calls).toEqual([["a", first]]);
+        expect(chart.hide.mock.invocationCallOrder[0]).toBeLessThan(
+            chart.show.mock.invocationCallOrder[1],
+        );
+    });
+
+    test("losing the focus takes back the highlight of the mark under the pointer", () => {
+        const [first, second] = chart.marks;
+        second.focus();
+        first.dispatchEvent(new MouseEvent("mousemove"));
+        chart.hide.mockClear();
+
+        second.blur();
+        expect(chart.hide.mock.calls).toEqual([["a", first]]);
     });
 
     test("a pointer move shows the tooltip again after the focus has left the chart", () => {

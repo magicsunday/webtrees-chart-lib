@@ -321,6 +321,26 @@ describe("bindTooltipMarks", () => {
         expect(chart.hide.mock.calls).toEqual([["a", first]]);
     });
 
+    test("a window that comes back from the background leaves the page and the tooltip alone", () => {
+        const [first, second] = chart.marks;
+        first.focus();
+        first.scrollIntoView = jest.fn();
+        chart.show.mockClear();
+        chart.tooltip.hide.mockClear();
+
+        // The browser sends the events to the mark, which stays the active element.
+        first.dispatchEvent(new FocusEvent("blur"));
+        first.dispatchEvent(new FocusEvent("focus"));
+        expect(first.scrollIntoView).not.toHaveBeenCalled();
+        expect(chart.show).not.toHaveBeenCalled();
+        expect(chart.tooltip.hide).not.toHaveBeenCalled();
+
+        second.focus();
+        first.focus();
+        expect(chart.show.mock.calls.map(([, datum]) => datum)).toEqual(["b", "a"]);
+        expect(first.scrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
     test("a pointer move shows the tooltip again after the focus has left the chart", () => {
         const [first] = chart.marks;
         first.focus();

@@ -192,6 +192,9 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
     /** The last mouse event on the mark under the pointer. @type {MouseEvent | null} */
     let pointer = null;
 
+    /** Set while the window is in the background and the mark in it keeps the focus. */
+    let isWindowAway = false;
+
     /** Close the tooltip, whichever mark it shows. */
     const close = () => {
         shown?.undo();
@@ -241,6 +244,11 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
             }
         })
         .on("focus", function (_event, datum) {
+            if (isWindowAway) {
+                // The reader comes back to the window, maybe to another part of the page.
+                return;
+            }
+
             setTabStop(marksOf(root), this);
 
             if (!this.matches(":focus-visible") && pointer !== null) {
@@ -259,7 +267,14 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
 
             open(anchorPoint(this), datum, this);
         })
-        .on("blur", close)
+        .on("blur", function () {
+            // Only a window that goes to the background leaves the focus on the mark.
+            isWindowAway = document.activeElement === this;
+
+            if (!isWindowAway) {
+                close();
+            }
+        })
         .on("keydown", function (event) {
             // With a modifier the arrow keys belong to the browser, for example to go back.
             if (event.altKey || event.ctrlKey || event.metaKey) {

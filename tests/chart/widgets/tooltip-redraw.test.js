@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "@jest/globals";
 
 import BarChart from "src/chart/widgets/bar-chart.js";
+import DivergingBarChart from "src/chart/widgets/diverging-bar-chart.js";
 import { targetMaker } from "../../support/make-target.js";
 import { stubReducedMotion } from "../../support/match-media.js";
 
@@ -33,12 +34,21 @@ describe("the tooltip of a chart that is drawn again", () => {
         expect(isOpen()).toBe(false);
     });
 
-    test("stays when another chart is drawn again", () => {
+    test.each([
+        ["bar chart", BarChart, ROWS],
+        [
+            "diverging bar chart",
+            DivergingBarChart,
+            { groups: ["19."], bands: ["0-9"], data: [[{ left: 4, right: 8 }]] },
+        ],
+    ])("stays when a %s beside it is drawn again", (_, Neighbour, rows) => {
         const other = document.createElement("div");
         document.body.append(other);
-        const neighbour = new BarChart(other, {});
-        neighbour.draw(ROWS);
-        neighbour.draw(ROWS);
+        const neighbour = new Neighbour(other, {});
+        neighbour.draw(rows);
+        neighbour.draw(rows);
+
+        expect(other.querySelector("svg")).not.toBeNull();
 
         expect(isOpen()).toBe(true);
     });

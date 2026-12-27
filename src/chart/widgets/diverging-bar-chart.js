@@ -23,7 +23,7 @@ import { formatNumber } from "../../text/format-number.js";
 
 import { roundedBarPath } from "../bars/rounded-bar-path.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
-import { bindTooltipMarks, markLabel } from "../tooltip-marks.js";
+import { bindTooltipMarks, markLabel, releaseTooltip } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 /**
@@ -165,15 +165,6 @@ export default class DivergingBarChart extends BaseWidget {
          * @type {{left: Array<number>, right: Array<number>}}
          */
         this._prevLen = { left: [], right: [] };
-
-        /**
-         * The single shared body-level tooltip, lazily created on first draw and
-         * reused across picker re-draws so a hover left visible on a bar that a
-         * group switch removes can be hidden explicitly.
-         *
-         * @type {ReturnType<typeof createChartTooltip>|null}
-         */
-        this._tooltip = null;
 
         /**
          * Index of the group currently shown by the picker.
@@ -401,14 +392,10 @@ export default class DivergingBarChart extends BaseWidget {
         const rowStep = BAR_THICKNESS + rowGap;
         const H = yTop + bands.length * rowStep + yBottom;
 
-        // Hide the shared tooltip before tearing down the SVG: a bar hovered when
-        // the group is switched never receives its own mouseleave, so its tooltip
-        // would otherwise stay visible over the freshly drawn bars.
-        this._tooltip = this._tooltip ?? createChartTooltip();
-        this._tooltip.hide();
-
         // draw() creates the plot container before the first _drawBars() call.
         const chart = /** @type {NonNullable<typeof this._chart>} */ (this._chart);
+        // A mark that goes without a pointer event leaves its tooltip open.
+        releaseTooltip(/** @type {Element} */ (chart.node()));
         chart.selectAll("svg.msc-diverging-bar-chart-svg").remove();
 
         const svg = chart
@@ -509,7 +496,7 @@ export default class DivergingBarChart extends BaseWidget {
                 .attr("y2", yBot);
         }
 
-        const tooltip = this._tooltip;
+        const tooltip = createChartTooltip();
         // The place of the bar already tells left vs. right, so the tooltip drops
         // the side and reads "<band> <categoryUnit>" + "<count> <valueLabel>"
         // (both units optional). E.g. "80–89 years" / "17 individuals".

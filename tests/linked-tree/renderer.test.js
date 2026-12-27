@@ -68,8 +68,8 @@ describe("DateRenderer", () => {
         });
 
         test("cuts a date that is too wide and marks the cut", () => {
-            expect(buildRenderer(DateRenderer).truncateDate(element, "12 March 1900", 90)).toBe(
-                "12 March…",
+            expect(buildRenderer(DateRenderer).truncateDate(element, "9 November 1900", 90)).toBe(
+                "9 Novemb…",
             );
         });
 
@@ -79,8 +79,24 @@ describe("DateRenderer", () => {
             );
         });
 
-        test("never cuts below a single character", () => {
-            expect(buildRenderer(DateRenderer).truncateDate(element, "1900", 1)).toBe("1…");
+        test("measures the date in the size and the weight of its element", () => {
+            measureTextMock.mockClear();
+            const styles = { "font-size": "14px", "font-weight": "600" };
+            const styled = { style: (name) => styles[name] };
+
+            buildRenderer(DateRenderer).truncateDate(styled, "1900", 100);
+
+            expect(measureTextMock).toHaveBeenCalledWith("1900", "Arial", "14px", "600");
+        });
+
+        test("keeps the full stop of a date that fits", () => {
+            expect(buildRenderer(DateRenderer).truncateDate(element, "44 v. Chr.", 100)).toBe(
+                "44 v. Chr.",
+            );
+        });
+
+        test("leaves only the ellipsis when no character fits next to it", () => {
+            expect(buildRenderer(DateRenderer).truncateDate(element, "1900", 1)).toBe("…");
         });
     });
 });
@@ -188,7 +204,7 @@ describe("DateRenderer.appendDate", () => {
             datum: person({ timespan: "1 September 1900 - 12 December 1980" }),
         });
 
-        expect(parent.select("text.date tspan").text()).toBe("1 September 1900 - 12 December…");
+        expect(parent.select("text.date tspan").text()).toBe("1 September 1900 - 12 Decembe…");
     });
 
     test("leaves room for the icon column when a horizontal date has no image", () => {
@@ -197,7 +213,7 @@ describe("DateRenderer.appendDate", () => {
             datum: person({ birth: "12 September 1900 at midnight", death: "" }),
         });
 
-        expect(parent.select("text.date tspan").text()).toBe("12 September 1900 at midnig…");
+        expect(parent.select("text.date tspan").text()).toBe("12 September 1900 at midni…");
     });
 
     test("also takes the image width off a horizontal date when the person has a thumbnail", () => {
@@ -210,7 +226,7 @@ describe("DateRenderer.appendDate", () => {
             }),
         });
 
-        expect(parent.select("text.date tspan").text()).toBe("2 September 1900 at…");
+        expect(parent.select("text.date tspan").text()).toBe("2 September 1900 a…");
     });
 
     test.each([

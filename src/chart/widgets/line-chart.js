@@ -15,6 +15,7 @@ import { formatNumber } from "../../text/format-number.js";
 import "d3-transition";
 
 import { stripAxisDomainPath } from "../axis/axis-chrome.js";
+import { thinnedTicks } from "../axis/thinned-ticks.js";
 import {
     createChartTooltip,
     tooltipHeader,
@@ -116,7 +117,9 @@ export default class LineChart extends BaseWidget {
      *     multiSeriesArea?: boolean,
      *     perPointTooltip?: boolean,
      *     xLabel?: string,
+     *     thinCategoryLabels?: boolean,
      *     xLabelEvery?: number,
+     *     zeroIsData?: boolean,
      *     yLabel?: string,
      *     yUnit?: string,
      *     emptyMessage?: string,
@@ -135,7 +138,9 @@ export default class LineChart extends BaseWidget {
         this.multiSeriesArea = this.options.multiSeriesArea;
         this.perPointTooltip = this.options.perPointTooltip;
         this.xLabel = this.options.xLabel;
+        this.thinCategoryLabels = this.options.thinCategoryLabels;
         this.xLabelEvery = this.options.xLabelEvery;
+        this.zeroIsData = this.options.zeroIsData;
         this.yLabel = this.options.yLabel;
         this.yUnit = this.options.yUnit;
     }
@@ -242,6 +247,41 @@ export default class LineChart extends BaseWidget {
     }
 
     /**
+     * Whether the category labels are thinned out until they fit beside each
+     * other. The labels are measured, so `xLabelEvery` has no effect then.
+     *
+     * @returns {boolean}
+     */
+    get thinCategoryLabels() {
+        return this._thinCategoryLabels === true;
+    }
+
+    /**
+     * @param {boolean|undefined} value Anything but `true` turns it off.
+     */
+    set thinCategoryLabels(value) {
+        this._thinCategoryLabels = value === true;
+    }
+
+    /**
+     * Whether a chart whose values are all zero draws its line at zero. It shows
+     * the empty message otherwise. A rate of zero is a result, a count of zero
+     * usually means that there is nothing to show.
+     *
+     * @returns {boolean}
+     */
+    get zeroIsData() {
+        return this._zeroIsData === true;
+    }
+
+    /**
+     * @param {boolean|undefined} value Anything but `true` turns it off.
+     */
+    set zeroIsData(value) {
+        this._zeroIsData = value === true;
+    }
+
+    /**
      * The optional caption rendered beside the y-axis. An empty string leaves
      * the slot un-rendered.
      *
@@ -327,7 +367,7 @@ export default class LineChart extends BaseWidget {
         const isMultiSeries = series.length > 1;
 
         const x = scalePoint().domain(categories).padding(0.5);
-        const xLabelEvery = this.xLabelEvery;
+        const xLabelEvery = this.thinCategoryLabels ? 1 : this.xLabelEvery;
         /** @param {string} category */
         const tickLabel = (category) => axisLabels.get(category) ?? category;
         /** @type {Map<string, string[]>} */
@@ -380,7 +420,7 @@ export default class LineChart extends BaseWidget {
 
         // d3's max() skips the null gap markers at runtime; its typings reject
         // null, so the flattened values are cast.
-        const yMax = max(/** @type {number[]} */ (series.flatMap((s) => s.values))) ?? 1;
+        const yMax = max(/** @type {number[]} */ (series.flatMap((s) => s.values))) || 1;
         const y = scaleLinear().domain([0, yMax]).nice().range([innerHeight, 0]);
 
         const colour = scaleOrdinal()
@@ -431,6 +471,17 @@ export default class LineChart extends BaseWidget {
                     .attr("dy", (_, index) => (index === 0 ? "0.71em" : TICK_LINE_HEIGHT))
                     .text((line) => line);
             });
+        }
+
+        if (this.thinCategoryLabels) {
+            const ticks = thinnedTicks(categoryAxis.node(), x, margin.left, width);
+
+            // Every category keeps its tick mark, only the text goes.
+            categoryAxis
+                .selectAll("text")
+                .filter((label) => ticks !== null && !ticks.includes(String(label)))
+                .attr("aria-label", null)
+                .text("");
         }
 
         // Y-axis: integer-friendly ticks. `tickSize(-innerWidth)`
@@ -774,7 +825,9 @@ export default class LineChart extends BaseWidget {
             return null;
         }
 
-        const anyValue = series.some((s) => s.values.some((value) => value !== null && value > 0));
+        const anyValue = series.some((s) =>
+            s.values.some((value) => value !== null && (this.zeroIsData || value > 0)),
+        );
         if (!anyValue) {
             return null;
         }

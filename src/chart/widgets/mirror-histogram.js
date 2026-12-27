@@ -9,10 +9,12 @@ import { max as d3Max } from "d3-array";
 import { interpolate } from "d3-interpolate";
 import { scaleBand, scaleLinear } from "d3-scale";
 import { select } from "d3-selection";
+import { formatNumber } from "../../text/format-number.js";
 import "d3-transition";
 
 import { roundedBarPath } from "../bars/rounded-bar-path.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks, markLabel } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -287,7 +289,7 @@ export default class MirrorHistogram extends BaseWidget {
             const body =
                 typeof row.tooltipBody === "string" && row.tooltipBody !== ""
                     ? row.tooltipBody
-                    : row.value.toLocaleString();
+                    : formatNumber(row.value);
             return tooltipLines(tooltipHeader(header), tooltipStat(body));
         };
 
@@ -329,9 +331,12 @@ export default class MirrorHistogram extends BaseWidget {
             .attr("class", "msc-mirror-histogram-bar-top")
             .attr("d", (d) => topPath(d, 0))
             .style("cursor", "default")
-            .on("mouseover", (event, d) => tooltip.show(event, tooltipHtml(d)))
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                label: (d) => markLabel(d.label, this.topLabel, d.value),
+                show: (event, d) => tooltip.show(event, tooltipHtml(d)),
+            });
 
         const botG = inner.append("g").attr("class", "msc-mirror-histogram-bars-bot");
         const botBars = botG
@@ -342,9 +347,12 @@ export default class MirrorHistogram extends BaseWidget {
             .attr("class", "msc-mirror-histogram-bar-bot")
             .attr("d", (d) => botPath(d, 0))
             .style("cursor", "default")
-            .on("mouseover", (event, d) => tooltip.show(event, tooltipHtml(d)))
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                label: (d) => markLabel(d.label, this.bottomLabel, d.value),
+                show: (event, d) => tooltip.show(event, tooltipHtml(d)),
+            });
 
         // Value captions ride the bar tip — 4px beyond the top bar's tip, 12px
         // beyond the bottom bar's — and are held at the axis (length 0) so they
@@ -366,7 +374,7 @@ export default class MirrorHistogram extends BaseWidget {
             .attr("y", topCapY(0))
             .attr("text-anchor", "middle")
             .attr("dominant-baseline", "alphabetic")
-            .text((d) => d.value);
+            .text((d) => formatNumber(d.value));
         const botCaps = botG
             .selectAll("text.msc-mirror-histogram-val-bot")
             .data(bottomAligned.filter((d) => d.value > 0))
@@ -377,7 +385,7 @@ export default class MirrorHistogram extends BaseWidget {
             .attr("y", botCapY(0))
             .attr("text-anchor", "middle")
             .attr("dominant-baseline", "alphabetic")
-            .text((d) => d.value);
+            .text((d) => formatNumber(d.value));
 
         // Grow both fields — bars AND their value captions — outward from the
         // centre axis through ONE entry closure (a second `_runEntry` call would

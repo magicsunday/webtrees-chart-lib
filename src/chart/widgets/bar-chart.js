@@ -12,11 +12,13 @@ import { interpolate } from "d3-interpolate";
 import { path } from "d3-path";
 import { scaleBand, scaleLinear } from "d3-scale";
 import { select } from "d3-selection";
+import { formatNumber } from "../../text/format-number.js";
 import "d3-transition";
 
 import { stripAxisDomainPath, stripAxisTickLines } from "../axis/axis-chrome.js";
 import { roundedBarPath } from "../bars/rounded-bar-path.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import { sanitizeLabelValueRows } from "../util/coerce.js";
 import BaseWidget from "./base-widget.js";
 
@@ -176,7 +178,7 @@ function thinnedTicks(axis, categorical, offset, svgWidth) {
  * The widget is deliberately presentation-only: payload arrives pre-aggregated
  * from the consumer and the bars render in the order they arrive. Bars carry an
  * optional per-row `class` (for CSS palette hooks) and a `tooltip` body that,
- * when set, takes precedence over the default `value.toLocaleString()`
+ * when set, takes precedence over the default `formatNumber(value)`
  * rendering — same conventions as {@see LineChart}.
  *
  * Styling hooks (the consumer's stylesheet owns colour — the widget ships no
@@ -520,8 +522,7 @@ export default class BarChart extends BaseWidget {
                 row.class === "" ? "msc-bar-chart-bar" : `msc-bar-chart-bar ${row.class}`,
             )
             .attr("role", "img")
-            .attr("tabindex", "0")
-            .attr("aria-label", (row) => `${row.label}: ${row.value.toLocaleString()}`);
+            .attr("aria-label", (row) => `${row.label}: ${formatNumber(row.value)}`);
 
         // Set when a relayout was refused during a drag, so it runs once the drag ends.
         let retryRelayout = false;
@@ -581,7 +582,7 @@ export default class BarChart extends BaseWidget {
                 .attr("class", "msc-bar-chart-bar-value")
                 .attr("x", (row) => (categorical(row.label) ?? 0) + categorical.bandwidth() / 2)
                 .attr("text-anchor", "middle")
-                .text((row) => (row.value > 0 ? row.value.toLocaleString() : ""));
+                .text((row) => (row.value > 0 ? formatNumber(row.value) : ""));
 
             // Initial keyframe: every bar collapsed to the baseline
             // (height 0) with its value label resting on the baseline.
@@ -695,13 +696,15 @@ export default class BarChart extends BaseWidget {
             });
         }
 
-        bars.on("mouseover", (event, row) => {
-            const header = row.tooltipLabel === "" ? row.label : row.tooltipLabel;
-            const body = row.tooltip === "" ? row.value.toLocaleString() : row.tooltip;
-            tooltip.show(event, tooltipLines(tooltipHeader(header), tooltipStat(body)));
-        })
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+        bars.call(bindTooltipMarks, {
+            root: svg,
+            tooltip,
+            show: (event, row) => {
+                const header = row.tooltipLabel === "" ? row.label : row.tooltipLabel;
+                const body = row.tooltip === "" ? formatNumber(row.value) : row.tooltip;
+                tooltip.show(event, tooltipLines(tooltipHeader(header), tooltipStat(body)));
+            },
+        });
 
         if (this._brushEnabled) {
             brush = this._attachBrush(

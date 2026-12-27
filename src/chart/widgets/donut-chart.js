@@ -8,9 +8,11 @@
 import { interpolate } from "d3-interpolate";
 import { select } from "d3-selection";
 import { arc as d3Arc, pie as d3Pie } from "d3-shape";
+import { formatNumber } from "../../text/format-number.js";
 import "d3-transition";
 
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import { sanitizeLabelValueRows } from "../util/coerce.js";
 import BaseWidget from "./base-widget.js";
 
@@ -270,7 +272,7 @@ export default class DonutChart extends BaseWidget {
         const tooltipHtml = (row) => {
             const value = row.value || 0;
             const share = total > 0 ? (value / total) * 100 : 0;
-            const shareLabel = share.toLocaleString(undefined, {
+            const shareLabel = formatNumber(share, {
                 minimumFractionDigits: 1,
                 maximumFractionDigits: 1,
             });
@@ -281,15 +283,17 @@ export default class DonutChart extends BaseWidget {
             const body =
                 typeof row.tooltipBody === "string" && row.tooltipBody !== ""
                     ? row.tooltipBody
-                    : value.toLocaleString();
+                    : formatNumber(value);
             const bodyWithShare = total > 0 ? `${body} · ${shareLabel}%` : body;
             return tooltipLines(tooltipHeader(header), tooltipStat(bodyWithShare));
         };
 
-        slices
-            .on("mouseover", (event, d) => tooltip.show(event, tooltipHtml(d.data)))
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+        slices.call(bindTooltipMarks, {
+            root: svg,
+            tooltip,
+            label: (d) => `${d.data.label}: ${formatNumber(d.data.value || 0)}`,
+            show: (event, d) => tooltip.show(event, tooltipHtml(d.data)),
+        });
 
         // Centre value + label (optional). Rendered last so they
         // paint above the slices. The value is the larger serif
@@ -301,7 +305,7 @@ export default class DonutChart extends BaseWidget {
         // `.msc-donut-chart-center-value` / `.msc-donut-chart-center-label`. Inline
         // styles would beat the host's CSS specificity, so keep
         // only positional attrs here.
-        const fallbackValue = this.centerValue === "" ? total.toLocaleString() : this.centerValue;
+        const fallbackValue = this.centerValue === "" ? formatNumber(total) : this.centerValue;
         svg.append("text")
             .attr("class", "msc-donut-chart-center-value")
             .attr("text-anchor", "middle")

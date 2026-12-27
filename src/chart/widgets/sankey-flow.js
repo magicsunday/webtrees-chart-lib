@@ -11,6 +11,7 @@ import { schemeTableau10 } from "d3-scale-chromatic";
 import { select } from "d3-selection";
 import "d3-transition";
 
+import { formatNumber } from "../../text/format-number.js";
 import {
     createChartTooltip,
     escapeHtml,
@@ -18,6 +19,7 @@ import {
     tooltipLines,
     tooltipStat,
 } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -180,10 +182,9 @@ export default class SankeyFlow extends BaseWidget {
             .attr("stroke-opacity", 0)
             .attr("stroke-width", 0)
             .attr("role", "img")
-            .attr("tabindex", "0")
             .attr(
                 "aria-label",
-                (link) => `${link.source.name} → ${link.target.name}: ${link.value}`,
+                (link) => `${link.source.name} → ${link.target.name}: ${formatNumber(link.value)}`,
             );
 
         const i18n = this.i18n;
@@ -193,11 +194,13 @@ export default class SankeyFlow extends BaseWidget {
                 count === 1
                     ? (i18n.totalSingular ?? "{count} item")
                     : (i18n.totalPlural ?? "{count} items");
-            return template.replace("{count}", String(count));
+            return template.replace("{count}", formatNumber(count));
         };
 
-        links
-            .on("mouseover", (event, link) => {
+        links.call(bindTooltipMarks, {
+            root: svg,
+            tooltip,
+            show: (event, link) => {
                 const head = tooltipLines(
                     tooltipHeader(`${link.source.name} → ${link.target.name}`),
                     tooltipStat(linkValueLabel(link.value)),
@@ -212,9 +215,8 @@ export default class SankeyFlow extends BaseWidget {
                     ? `${head}<div class="msc-chart-tooltip__meta">${sampleList}</div>`
                     : head;
                 tooltip.show(event, body);
-            })
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            },
+        });
 
         const nodes = svg
             .append("g")

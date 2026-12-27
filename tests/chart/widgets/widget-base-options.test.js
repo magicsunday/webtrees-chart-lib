@@ -151,6 +151,13 @@ const OPTION_ROWS = [
                     bad: ["diagonal", 3, null],
                     fallback: "vertical",
                 },
+                {
+                    name: "medianLabel",
+                    value: "Mediane",
+                    ok: ["Middle"],
+                    bad: ["", 5, null, undefined],
+                    fallback: "Median",
+                },
             ],
         },
     ],
@@ -363,6 +370,20 @@ const OPTION_ROWS = [
                 emptyMessage: "No data available",
             },
             options: [{ name: "i18n", value: PACK, ok: [], bad: ["x", null, 5], fallback: {} }],
+        },
+    ],
+    [
+        "ScatterPlot",
+        {
+            defaults: {
+                margin: MARGIN,
+                ariaLabel: NAMED,
+                emptyMessage: "No data available",
+            },
+            options: [
+                { name: "xLabel", value: "years", ok: [""], bad: TEXT_GUARD, fallback: "" },
+                { name: "yLabel", value: "count", ok: [""], bad: TEXT_GUARD, fallback: "" },
+            ],
         },
     ],
     ["SequenceChain", { defaults: { emptyMessage: "No data available" }, options: [] }],

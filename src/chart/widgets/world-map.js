@@ -11,8 +11,9 @@ import { interpolateRgb } from "d3-interpolate";
 import { scaleSequential } from "d3-scale";
 import { interpolateBlues } from "d3-scale-chromatic";
 import { select } from "d3-selection";
-
+import { formatNumber } from "../../text/format-number.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -288,34 +289,32 @@ export default class WorldMap extends BaseWidget {
         const tooltip = createChartTooltip();
 
         /**
-         * @param {{properties?: {name?: unknown} | null}}       feature
-         * @param {{code: string, label?: string, count: number}} row
+         * Return the name of a country with data and its formatted number.
+         *
+         * @param {{properties?: {[key: string]: unknown} | null}} feature
+         *
+         * @returns {[string, string]}
          */
-        const tooltipHtml = (feature, row) => {
+        const caption = (feature) => {
             const iso = upperIso(feature);
-            const label = row?.label ?? feature.properties?.name ?? iso;
-            const count = row?.count ?? 0;
-            return tooltipLines(tooltipHeader(String(label)), tooltipStat(count.toLocaleString()));
+            const row = /** @type {{label?: string, count: number}} */ (byIso.get(iso));
+
+            return [String(row.label ?? feature.properties?.name ?? iso), formatNumber(row.count)];
         };
 
+        // Countries without data stay quiet. A tooltip that shows "0" reads as
+        // noise on a map covered in unused territories.
         countries
-            .on("mouseover", (event, feature) => {
-                const row = byIso.get(upperIso(feature));
-                // Features with no recorded data stay quiet — a tooltip
-                // showing "0" reads as noise on a map covered in unused
-                // territories.
-                if (row === undefined) {
-                    return;
-                }
-                tooltip.show(event, tooltipHtml(feature, row));
-            })
-            .on("mousemove", (event, feature) => {
-                if (byIso.get(upperIso(feature)) === undefined) {
-                    return;
-                }
-                tooltip.move(event);
-            })
-            .on("mouseleave", () => tooltip.hide());
+            .filter((feature) => byIso.has(upperIso(feature)))
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                show: (event, feature) => {
+                    const [name, count] = caption(feature);
+                    tooltip.show(event, tooltipLines(tooltipHeader(name), tooltipStat(count)));
+                },
+                label: (feature) => caption(feature).join(": "),
+            });
 
         return /** @type {SVGSVGElement} */ (svg.node());
     }
@@ -334,7 +333,7 @@ export default class WorldMap extends BaseWidget {
  */
 function appendLegend(target, label, [low, high], color) {
     const legend = select(target).append("div").attr("class", "msc-world-map-legend");
-    legend.append("div").text(`${label}: ${low.toLocaleString()}–${high.toLocaleString()}`);
+    legend.append("div").text(`${label}: ${formatNumber(low)}–${formatNumber(high)}`);
 
     const swatches = legend.append("div").attr("aria-hidden", "true").style("display", "flex");
     for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {

@@ -193,3 +193,30 @@ describe("ChordDiagram — responsive sizing", () => {
         expect(viewBox.split(" ")[2]).toBe("321");
     });
 });
+
+describe("ChordDiagram — highlight of a ribbon", () => {
+    test("focus dims the other ribbons, and leaving it restores all of them", () => {
+        const el = makeTarget();
+        new ChordDiagram(el, {}).draw(SAMPLE);
+        const ribbons = [...el.querySelectorAll("path.msc-chord-diagram-ribbon")];
+        const opacities = () => ribbons.map((ribbon) => ribbon.style.opacity);
+
+        expect(ribbons).toHaveLength(3);
+        ribbons[0].focus();
+        expect(opacities()).toEqual(["0.9", "0.1", "0.1"]);
+        ribbons[0].blur();
+        expect(opacities()).toEqual(["0.6", "0.6", "0.6"]);
+    });
+
+    test("a ribbon under the mouse loses its highlight when the keyboard goes to an arc", () => {
+        const el = makeTarget();
+        new ChordDiagram(el, {}).draw(SAMPLE);
+        const ribbons = [...el.querySelectorAll("path.msc-chord-diagram-ribbon")];
+        const opacities = () => ribbons.map((ribbon) => ribbon.style.opacity);
+
+        ribbons[0].dispatchEvent(new MouseEvent("mouseover"));
+        expect(opacities()).toEqual(["0.9", "0.1", "0.1"]);
+        el.querySelector("path.msc-chord-diagram-arc-path").focus();
+        expect(opacities()).toEqual(["0.6", "0.6", "0.6"]);
+    });
+});

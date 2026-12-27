@@ -668,3 +668,25 @@ describe("WorldMap — detached host fallback", () => {
         expect(el.querySelector("svg").getAttribute("viewBox")).toBe("0 0 640 320");
     });
 });
+
+describe("WorldMap — the name of a country", () => {
+    const NAMED = { iso_a2: "DE", name: "Germany" };
+
+    test.each([
+        [{ code: "DE", count: 5 }, NAMED, "Germany"],
+        [{ code: "DE", count: 5, label: "Deutschland" }, NAMED, "Deutschland"],
+        [{ code: "DE", count: 5 }, { iso_a2: "DE" }, "DE"],
+    ])("the label for screen readers and the tooltip agree, case %#", (row, properties, name) => {
+        makeTarget("m");
+        const geojson = {
+            type: "FeatureCollection",
+            features: [{ ...FAKE_GEO.features[0], properties }],
+        };
+        new WorldMap("#m", { geojson }).draw([row]);
+        const mark = document.querySelector('#m [tabindex="0"]');
+        mark.focus();
+
+        expect(mark.getAttribute("aria-label")).toBe(`${name}: 5`);
+        expect(document.querySelector(".msc-chart-tooltip").textContent).toBe(`${name}5`);
+    });
+});

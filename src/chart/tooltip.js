@@ -43,7 +43,7 @@ export function tooltipHeader(text) {
  * Primary stat line (`.msc-chart-tooltip__stat`) — the dominant tooltip body.
  *
  * @param {string} text Raw stat text; the helper escapes it, so callers pass
- *   the unescaped value (a number's `toLocaleString()` string, a localised
+ *   the unescaped value (a number from `formatNumber()`, a localised
  *   label) rather than pre-escaping.
  *
  * @returns {string} `<span class="msc-chart-tooltip__stat">…</span>`, escaped.
@@ -96,7 +96,7 @@ export function tooltipLines(...parts) {
 /** Marks an element whose dismissal listeners are bound already. */
 const DISMISS_BOUND = "mscTooltipDismissBound";
 
-/** Set while the tooltip was opened by keyboard focus; blur closes it then. */
+/** Set while the tooltip was opened by keyboard focus, so a scroll leaves it open. */
 const KEYBOARD = "mscTooltipKeyboard";
 
 /** Set while the tooltip is closed by a scroll or a press and not by its mark. */
@@ -146,9 +146,8 @@ function bindDismissal(element) {
 
 /**
  * Build a follow-cursor chart tooltip that lives on `document.body` and uses
- * `position: fixed`. Sharing a single body-level element across every chart on
- * the page keeps the DOM lean — only one chart can be hovered at a time, so
- * race-free reuse is safe.
+ * `position: fixed`. Every chart on the page shares this one element, which keeps
+ * the DOM lean. {@see bindTooltipMarks} decides which mark fills it.
  *
  * The CSS for `.msc-chart-tooltip` (base styling) and the `__stat`/`__meta`
  * modifier classes is the consumer's responsibility — chart-lib ships markup
@@ -231,8 +230,8 @@ export function createChartTooltip() {
      */
     const show = (event, html) => {
         element.innerHTML = html;
-        // A tap focuses the mark as well, and its focus handler passes coordinates
-        // too, so only a focus the browser shows as one counts as the keyboard.
+        // A focus that the browser does not show passes coordinates too when no
+        // pointer is on the mark, so only a visible one counts as the keyboard.
         const isKeyboard =
             !(event instanceof Event) && document.activeElement?.matches(":focus-visible") === true;
         element.dataset[KEYBOARD] = String(isKeyboard);

@@ -156,6 +156,7 @@ import {
     NameTimeline,
     NetworkGraph,
     SankeyFlow,
+    ScatterPlot,
     SequenceChain,
     StackedBar,
     StreamGraph,
@@ -215,8 +216,9 @@ Data-agnostic chart primitives consumed via `new Widget(target, options).draw(da
 | `MonthRadial`      | 12-segment radial dial with centre-value text vertically centred via `dominant-baseline`.                                                                                                                                                      | `d3-path`, `d3-selection`, `d3-shape` |
 | `MirrorHistogram`  | Two-sided histogram (top vs bottom) with nested g-groups and a shared axis strip.                                                                                                                                                              | `d3-array`, `d3-interpolate`, `d3-scale`, `d3-selection`, `d3-transition` |
 | `GaugeArc`         | Stroked semicircle gauge.                                                                                                                                                                 | `d3-path`, `d3-selection` |
+| `ScatterPlot`      | Two numeric values per record on two numeric axes. Takes `{x, y, count}` rows, draws one half-transparent point per row and makes it as opaque as `count` points on top of each other would be. The widget does not merge rows, so a caller with several records of the same values sends one row with their `count`. A row with a negative `y` is left out. | `d3-array`, `d3-axis`, `d3-scale`, `d3-selection`, `d3-transition` |
 | `AreaDensity`      | Continuous-area density plot.                                                                                                                                                                                                                  | `d3-array`, `d3-axis`, `d3-scale`, `d3-selection`, `d3-shape`, `d3-transition` |
-| `BoxPlot`          | Box-and-whisker plot for distributional summaries. With `animateOnReveal: true`, `playEntry()` opens the box and whiskers from the median before revealing outliers. Reduced motion skips the entrance. | `d3-array`, `d3-axis`, `d3-scale`, `d3-selection` |
+| `BoxPlot`          | Box-and-whisker plot for distributional summaries. `medianLabel` translates the word "Median" in the tooltip and in the label of a box. With `animateOnReveal: true`, `playEntry()` opens the box and whiskers from the median before revealing outliers. Reduced motion skips the entrance. | `d3-array`, `d3-axis`, `d3-scale`, `d3-selection` |
 | `EventTimeline`    | Year-keyed dot timeline: magnitude-scaled dots on a linear year axis with the count printed inside each dot and round-year ticks below. Built for a sparse set of events across a wide span; per-dot year captions are omitted so close years never collide. | `d3-array`, `d3-axis`, `d3-scale`, `d3-selection`, `d3-transition` |
 | `Heatmap`          | Rows × columns grid of count cells, each tinted by its value within a single `accent` hue against one shared value scale (peak cell across the whole matrix), so intensity is comparable everywhere. Fully generic `rows` / `cols` label arrays + `values[row][col]`. Zero cells keep a faint baseline tint and print no count. Call `relayout()` after the visible host changes width to resize the existing grid without replaying the entrance. An explicit `width` still takes precedence. No observer is installed. | `d3-array`, `d3-ease`, `d3-scale`, `d3-selection`                      |
 | `Treemap`          | Squarified treemap of weighted items. Each leaf's area is proportional to its weight, with an optional aggregated "rest" tile for the long tail. Set `animateOnReveal: true` to fade the tiles in on `playEntry()`. The default draw stays immediate.                                                                                                              | `d3-hierarchy`, `d3-selection`                                         |
@@ -231,6 +233,8 @@ Shared options, exposed by every widget. A widget whose layout is fixed or deriv
 | `width`        | from container, then the widget's default | An explicit width takes precedence over the container width, but a widget with a minimum width raises it to that minimum. Non-finite or non-positive values fall through to the container or default. |
 | `height`       | from container, then the widget's default | An explicit height takes precedence over the container height. A widget may add space for its own parts, such as a legend. |
 | `emptyMessage` | `"No data available"`, empty for some widgets | Text rendered into the `.chart-empty-state` placeholder for empty / null data and for data the widget treats as empty. |
+
+The tooltip of a mark opens under the mouse and on keyboard focus. The marks of one chart share a single tab stop, and the arrow keys, Home and End move between them. A chart root with the role `img` gets the role `group` when it has such marks, and each mark carries the text for screen readers. The consumer's stylesheet owns the focus ring (`[data-msc-mark]:focus-visible`).
 
 Widget-specific options live in each widget's JSDoc / source comments; see the per-widget Jest spec under `tests/chart/widgets/*.test.js` for the canonical option contract.
 

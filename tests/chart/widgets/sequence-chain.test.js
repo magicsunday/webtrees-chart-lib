@@ -223,11 +223,26 @@ describe("SequenceChain — styled tooltip", () => {
             ],
         });
         const bead = document.querySelector("#t a.msc-sequence-chain-bead");
-        bead.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+        bead.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         const tooltip = document.body.querySelector(".msc-chart-tooltip");
         expect(tooltip).not.toBeNull();
         expect(tooltip.classList.contains("is-visible")).toBe(true);
         expect(tooltip.textContent).toContain("Ada Lovelace · rich detail");
+    });
+
+    test("each bead opens the tooltip of its own item", () => {
+        makeTarget();
+        new SequenceChain("#t", {}).draw({
+            items: [
+                { id: "x", label: "Ada", sublabel: "", href: "#/x" },
+                { id: "y", label: "Bob", sublabel: "", href: "#/y" },
+            ],
+        });
+        const texts = [...document.querySelectorAll("#t a.msc-sequence-chain-bead")].map((bead) => {
+            bead.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+            return document.body.querySelector(".msc-chart-tooltip").textContent;
+        });
+        expect(texts).toEqual(["Ada", "Bob"]);
     });
 
     test("a bead without a title falls back to label · sublabel", () => {
@@ -236,7 +251,7 @@ describe("SequenceChain — styled tooltip", () => {
             items: [{ id: "x", label: "Ada Lovelace", sublabel: "*1815", href: "#/x" }],
         });
         const bead = document.querySelector("#t a.msc-sequence-chain-bead");
-        bead.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+        bead.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         const tooltip = document.body.querySelector(".msc-chart-tooltip");
         expect(tooltip.textContent).toContain("Ada Lovelace · *1815");
     });
@@ -247,7 +262,7 @@ describe("SequenceChain — styled tooltip", () => {
             items: [{ id: "x", label: "Cher", sublabel: "", href: "#/x" }],
         });
         const bead = document.querySelector("#t a.msc-sequence-chain-bead");
-        bead.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+        bead.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         const tooltip = document.body.querySelector(".msc-chart-tooltip");
         expect(tooltip.textContent).toContain("Cher");
         expect(tooltip.textContent).not.toContain("·");
@@ -267,7 +282,7 @@ describe("SequenceChain — styled tooltip", () => {
             ],
         });
         const bead = document.querySelector("#t a.msc-sequence-chain-bead");
-        bead.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+        bead.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         const tooltip = document.body.querySelector(".msc-chart-tooltip");
         expect(tooltip.querySelector("img")).toBeNull();
         expect(tooltip.textContent).toContain("<img src=x onerror=alert(1)>");
@@ -279,7 +294,7 @@ describe("SequenceChain — styled tooltip", () => {
             items: [{ id: "x", label: "Ada Lovelace", sublabel: "*1815", href: "#/x" }],
         });
         const bead = document.querySelector("#t a.msc-sequence-chain-bead");
-        bead.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+        bead.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         bead.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
         const tooltip = document.body.querySelector(".msc-chart-tooltip");
         expect(tooltip.classList.contains("is-visible")).toBe(false);

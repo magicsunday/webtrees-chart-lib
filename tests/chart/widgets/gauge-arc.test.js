@@ -102,7 +102,7 @@ describe("GaugeArc — neutral DOM contract", () => {
 
 describe("GaugeArc — value coercion", () => {
     // One row per sanitizeValue input shape (scalar, {value} wrapper, string)
-    // and per formatValue branch (one-decimal vs integer fallback).
+    // and one for the rounding to at most one decimal.
     test("accepts a bare scalar identically to the {value} wrapper", () => {
         makeTarget();
         new GaugeArc("#t", {}).draw(60);

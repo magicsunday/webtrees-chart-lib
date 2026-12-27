@@ -9,7 +9,9 @@ import { max as d3Max } from "d3-array";
 import { easeCubicInOut } from "d3-ease";
 import { scaleBand, scaleLinear } from "d3-scale";
 import { select } from "d3-selection";
+import { formatNumber } from "../../text/format-number.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -204,7 +206,7 @@ export default class Heatmap extends BaseWidget {
             // title (e.g. "March"), not the compact axis label.
             return tooltipLines(
                 tooltipHeader(`${rowLabel} · ${colTitle}`),
-                tooltipStat(`${value.toLocaleString()}${label}`),
+                tooltipStat(`${formatNumber(value)}${label}`),
             );
         };
 
@@ -239,11 +241,12 @@ export default class Heatmap extends BaseWidget {
             // reveal-on-scroll entry holds them hidden (rather than flashing the
             // accent at full opacity) until playEntry fades them in.
             .style("fill-opacity", 0)
-            .on("mouseover", (event, c) =>
-                tooltip.show(event, tip(c.rowLabel, c.colTitle, c.value)),
-            )
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                label: (c) => `${c.rowLabel}, ${c.colTitle}: ${formatNumber(c.value)}`,
+                show: (event, c) => tooltip.show(event, tip(c.rowLabel, c.colTitle, c.value)),
+            });
 
         // The count printed inside each non-empty cell. On a strongly-tinted
         // cell the text would vanish against the fill, so those carry the
@@ -257,7 +260,7 @@ export default class Heatmap extends BaseWidget {
             .classed("msc-heatmap-value--on-dark", (c) => c.value > 0 && intensity(c.value) > 0.6)
             .attr("text-anchor", "middle")
             .attr("dominant-baseline", "central")
-            .text((c) => (c.value > 0 ? c.value.toLocaleString() : ""));
+            .text((c) => (c.value > 0 ? formatNumber(c.value) : ""));
 
         /** @param {{column: string}} cell */
         const cellX = (cell) => xBand(cell.column) ?? 0;

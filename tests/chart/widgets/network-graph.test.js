@@ -323,7 +323,7 @@ describe("NetworkGraph — styled tooltip", () => {
             ),
         });
         const anchor = document.querySelector('#t a[href="#/a"]');
-        anchor.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+        anchor.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         const tooltip = document.body.querySelector(".msc-chart-tooltip");
         expect(tooltip).not.toBeNull();
         expect(tooltip.classList.contains("is-visible")).toBe(true);
@@ -334,7 +334,7 @@ describe("NetworkGraph — styled tooltip", () => {
         makeTarget();
         new NetworkGraph("#t", {}).draw(SAMPLE);
         const anchor = document.querySelector('#t a[href="#/c"]');
-        anchor.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+        anchor.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         const tooltip = document.body.querySelector(".msc-chart-tooltip");
         expect(tooltip.textContent).toContain("Gamma");
     });
@@ -348,7 +348,7 @@ describe("NetworkGraph — styled tooltip", () => {
             ),
         });
         const anchor = document.querySelector('#t a[href="#/a"]');
-        anchor.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+        anchor.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         const tooltip = document.body.querySelector(".msc-chart-tooltip");
         expect(tooltip.querySelector("img")).toBeNull();
         expect(tooltip.textContent).toContain("<img src=x onerror=alert(1)>");
@@ -358,7 +358,7 @@ describe("NetworkGraph — styled tooltip", () => {
         makeTarget();
         new NetworkGraph("#t", {}).draw(SAMPLE);
         const anchor = document.querySelector('#t a[href="#/a"]');
-        anchor.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+        anchor.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
         anchor.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
         const tooltip = document.body.querySelector(".msc-chart-tooltip");
         expect(tooltip.classList.contains("is-visible")).toBe(false);

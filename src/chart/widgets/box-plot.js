@@ -9,6 +9,7 @@ import { ascending, max as d3Max, min as d3Min, quantile } from "d3-array";
 import { axisBottom, axisLeft } from "d3-axis";
 import { scaleBand, scaleLinear } from "d3-scale";
 import { select } from "d3-selection";
+import { formatNumber } from "../../text/format-number.js";
 
 import { stripAxisDomainPath } from "../axis/axis-chrome.js";
 import {
@@ -18,12 +19,14 @@ import {
     tooltipStat,
     tooltipSub,
 } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
     height: 280,
     margin: { top: 12, right: 24, bottom: 32, left: 48 },
     orientation: "vertical",
+    medianLabel: "Median",
 };
 
 /**
@@ -83,6 +86,7 @@ export default class BoxPlot extends BaseWidget {
      *     width?: number,
      *     margin?: {top: number, right: number, bottom: number, left: number},
      *     orientation?: "vertical" | "horizontal",
+     *     medianLabel?: string,
      *     animateOnReveal?: boolean,
      *     emptyMessage?: string,
      *     ariaLabel?: string
@@ -97,6 +101,25 @@ export default class BoxPlot extends BaseWidget {
         // validation/normalisation lives in one place; the options object stays
         // the convenient bulk-init path and `widget.field = …` works afterwards.
         this.orientation = this.options.orientation;
+        this.medianLabel = this.options.medianLabel;
+    }
+
+    /**
+     * The word in front of the median in the tooltip and in the label of a box.
+     *
+     * @returns {string}
+     */
+    get medianLabel() {
+        return /** @type {string} */ (this._medianLabel);
+    }
+
+    /**
+     * @param {string | undefined} value A translated word, anything but a
+     *   non-empty string resets to the default.
+     */
+    set medianLabel(value) {
+        this._medianLabel =
+            typeof value === "string" && value !== "" ? value : DEFAULT_OPTIONS.medianLabel;
     }
 
     /**
@@ -233,7 +256,7 @@ export default class BoxPlot extends BaseWidget {
                 const row = cohortByCategory.get(String(category ?? ""));
                 const count = Array.isArray(row?.values) ? row.values.length : 0;
 
-                return count > 0 ? `n=${count}` : "";
+                return count > 0 ? `n=${formatNumber(count)}` : "";
             });
 
         // Value axis. `tickSize(-innerWidth)` (or `-innerHeight` for
@@ -255,7 +278,7 @@ export default class BoxPlot extends BaseWidget {
                     .ticks(5)
                     .tickSize(gridSpan)
                     .tickPadding(8)
-                    .tickFormat((value) => Number(value).toLocaleString()),
+                    .tickFormat((value) => formatNumber(Number(value))),
             )
             .call(stripAxisDomainPath);
 
@@ -347,7 +370,7 @@ export default class BoxPlot extends BaseWidget {
                 .attr("dominant-baseline", "middle")
                 .attr("x", centreLine)
                 .attr("y", (row) => linear(row.median))
-                .text((row) => row.median.toLocaleString());
+                .text((row) => formatNumber(row.median));
 
             // Median line split into two segments: left of the
             // numeric label and right of it. Gap is measured from
@@ -365,7 +388,7 @@ export default class BoxPlot extends BaseWidget {
                 const halfWidth =
                     bbox !== null && bbox.width > 0
                         ? bbox.width / 2
-                        : (row.median.toLocaleString().length * 6) / 2;
+                        : (formatNumber(row.median).length * 6) / 2;
                 const gap = 3;
                 const cutLeft = Math.max(0, centreLine - halfWidth - gap);
                 const cutRight = Math.min(boxThickness, centreLine + halfWidth + gap);
@@ -463,7 +486,7 @@ export default class BoxPlot extends BaseWidget {
                 .attr("dominant-baseline", "middle")
                 .attr("x", (row) => linear(row.median))
                 .attr("y", centreLine)
-                .text((row) => row.median.toLocaleString());
+                .text((row) => formatNumber(row.median));
 
             boxes
                 .selectAll("circle.msc-box-plot-outlier")
@@ -484,30 +507,31 @@ export default class BoxPlot extends BaseWidget {
             .attr("class", "msc-box-plot-hover-target")
             .attr("fill", "transparent")
             .attr("role", "img")
-            .attr("tabindex", "0")
             .attr(
                 "aria-label",
                 (row) =>
-                    `${row.tooltipLabel}: Median ${row.median.toLocaleString()}, P25 ${row.q1.toLocaleString()}, P75 ${row.q3.toLocaleString()}, n=${row.values.length}`,
+                    `${row.tooltipLabel}: ${this._medianLabel} ${formatNumber(row.median)}, P25 ${formatNumber(row.q1)}, P75 ${formatNumber(row.q3)}, n=${formatNumber(row.values.length)}`,
             )
             .attr("x", 0)
             .attr("y", 0)
             .attr("width", isVertical ? boxThickness : innerWidth)
             .attr("height", isVertical ? innerHeight : boxThickness)
-            .on("mouseover", (event, row) => {
-                tooltip.show(
-                    event,
-                    tooltipLines(
-                        tooltipHeader(row.tooltipLabel),
-                        tooltipStat(`Median ${row.median.toLocaleString()}`),
-                        tooltipSub(
-                            `P25 ${row.q1.toLocaleString()} · P75 ${row.q3.toLocaleString()} · n=${row.values.length}`,
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                show: (event, row) => {
+                    tooltip.show(
+                        event,
+                        tooltipLines(
+                            tooltipHeader(row.tooltipLabel),
+                            tooltipStat(`${this._medianLabel} ${formatNumber(row.median)}`),
+                            tooltipSub(
+                                `P25 ${formatNumber(row.q1)} · P75 ${formatNumber(row.q3)} · n=${formatNumber(row.values.length)}`,
+                            ),
                         ),
-                    ),
-                );
-            })
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+                    );
+                },
+            });
 
         if (this.options.animateOnReveal === true) {
             this.#animatePlot(boxes, linear, isVertical, centreLine, boxThickness);

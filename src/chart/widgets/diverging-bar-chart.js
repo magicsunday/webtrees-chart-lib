@@ -19,9 +19,11 @@ import {
 } from "d3-ease";
 import { scaleBand, scaleLinear } from "d3-scale";
 import { select } from "d3-selection";
+import { formatNumber } from "../../text/format-number.js";
 
 import { roundedBarPath } from "../bars/rounded-bar-path.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks, markLabel } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 /**
@@ -508,7 +510,7 @@ export default class DivergingBarChart extends BaseWidget {
         }
 
         const tooltip = this._tooltip;
-        // The hovered column already tells left vs. right, so the tooltip drops
+        // The place of the bar already tells left vs. right, so the tooltip drops
         // the side and reads "<band> <categoryUnit>" + "<count> <valueLabel>"
         // (both units optional). E.g. "80–89 years" / "17 individuals".
         /**
@@ -522,7 +524,7 @@ export default class DivergingBarChart extends BaseWidget {
             // a single uniformly-styled figure, not a big number + muted word.
             return tooltipLines(
                 tooltipHeader(`${category}${unit}`),
-                tooltipStat(`${value.toLocaleString()}${label}`),
+                tooltipStat(`${formatNumber(value)}${label}`),
             );
         };
 
@@ -566,7 +568,7 @@ export default class DivergingBarChart extends BaseWidget {
             .attr("y", (r) => r.y + barH / 2)
             .attr("text-anchor", "end")
             .attr("dominant-baseline", "central")
-            .text((r) => (r.left > 0 ? r.left.toLocaleString() : ""));
+            .text((r) => (r.left > 0 ? formatNumber(r.left) : ""));
 
         const rightValues = valueG
             .selectAll("text.msc-diverging-bar-chart-value-right")
@@ -577,7 +579,7 @@ export default class DivergingBarChart extends BaseWidget {
             .attr("y", (r) => r.y + barH / 2)
             .attr("text-anchor", "start")
             .attr("dominant-baseline", "central")
-            .text((r) => (r.right > 0 ? r.right.toLocaleString() : ""));
+            .text((r) => (r.right > 0 ? formatNumber(r.right) : ""));
 
         // Animate a bar field and its value captions together from a start
         // length to the target length, rebuilding the rounded-outer-corner path
@@ -660,9 +662,12 @@ export default class DivergingBarChart extends BaseWidget {
             .append("path")
             .attr("class", "msc-diverging-bar-chart-bar-left")
             .classed("msc-diverging-bar-chart-bar--empty", (r) => r.left === 0)
-            .on("mouseover", (event, r) => tooltip.show(event, tip(r.band, r.left)))
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                label: (r) => markLabel(r.band, this.leftLabel, r.left),
+                show: (event, r) => tooltip.show(event, tip(r.band, r.left)),
+            });
 
         // Right series bars (grow right from the gutter inner edge).
         const rightInnerX = centre + barStart;
@@ -685,9 +690,12 @@ export default class DivergingBarChart extends BaseWidget {
             .append("path")
             .attr("class", "msc-diverging-bar-chart-bar-right")
             .classed("msc-diverging-bar-chart-bar--empty", (r) => r.right === 0)
-            .on("mouseover", (event, r) => tooltip.show(event, tip(r.band, r.right)))
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                label: (r) => markLabel(r.band, this.rightLabel, r.right),
+                show: (event, r) => tooltip.show(event, tip(r.band, r.right)),
+            });
 
         // Capture the previous render's per-band lengths BEFORE overwriting them
         // with this column's targets, so a picker switch morphs from where each

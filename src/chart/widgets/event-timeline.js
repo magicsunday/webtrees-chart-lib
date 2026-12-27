@@ -9,10 +9,12 @@ import { extent, max } from "d3-array";
 import { axisBottom } from "d3-axis";
 import { scaleLinear } from "d3-scale";
 import { select } from "d3-selection";
+import { formatNumber } from "../../text/format-number.js";
 import "d3-transition";
 
 import { stripAxisDomainPath, stripAxisTickLines } from "../axis/axis-chrome.js";
 import { createChartTooltip, tooltipHeader, tooltipLines, tooltipStat } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import BaseWidget from "./base-widget.js";
 
 const DEFAULT_OPTIONS = {
@@ -193,8 +195,7 @@ export default class EventTimeline extends BaseWidget {
             .attr("cy", baselineY)
             .attr("fill", /** @type {string} */ (this._accent))
             .attr("role", "img")
-            .attr("tabindex", "0")
-            .attr("aria-label", (row) => `${row.year}: ${row.value.toLocaleString()}`);
+            .attr("aria-label", (row) => `${row.year}: ${formatNumber(row.value)}`);
 
         // Magnitude printed inside each dot.
         const counts = inner
@@ -209,15 +210,17 @@ export default class EventTimeline extends BaseWidget {
             .attr("y", baselineY)
             .attr("text-anchor", "middle")
             .attr("dominant-baseline", "central")
-            .text((row) => row.value.toLocaleString());
+            .text((row) => formatNumber(row.value));
 
-        dots.on("mouseover", (event, row) => {
-            const header = row.tooltipLabel === "" ? row.year.toString() : row.tooltipLabel;
-            const body = row.tooltip === "" ? row.value.toLocaleString() : row.tooltip;
-            tooltip.show(event, tooltipLines(tooltipHeader(header), tooltipStat(body)));
-        })
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseleave", () => tooltip.hide());
+        dots.call(bindTooltipMarks, {
+            root: svg,
+            tooltip,
+            show: (event, row) => {
+                const header = row.tooltipLabel === "" ? row.year.toString() : row.tooltipLabel;
+                const body = row.tooltip === "" ? formatNumber(row.value) : row.tooltip;
+                tooltip.show(event, tooltipLines(tooltipHeader(header), tooltipStat(body)));
+            },
+        });
 
         // Entry: grow each dot from the baseline and fade its count in.
         dots.attr("r", 0);

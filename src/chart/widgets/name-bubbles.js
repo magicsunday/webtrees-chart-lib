@@ -9,6 +9,7 @@ import { easeBackOut } from "d3-ease";
 import { select } from "d3-selection";
 import "d3-transition";
 
+import { formatNumber } from "../../text/format-number.js";
 import { sanitizeLabelValueRows } from "../util/coerce.js";
 import BaseWidget from "./base-widget.js";
 
@@ -224,7 +225,7 @@ export default class NameBubbles extends BaseWidget {
             .attr("class", "msc-name-bubbles-bubble")
             .attr("transform", (d) => `translate(${d.x},${d.y})`);
 
-        nodeSel.append("title").text((d) => `${d.data.label}: ${d.data.value}`);
+        nodeSel.append("title").text((d) => `${d.data.label}: ${formatNumber(d.data.value)}`);
 
         nodeSel
             .append("circle")
@@ -284,7 +285,7 @@ export default class NameBubbles extends BaseWidget {
             })
             .style("font-size", (d) => `${fitCountFontSize(d.r, d.data.value)}px`)
             .style("fill", (d) => bubbleCountFill(d.data.value, max))
-            .text((d) => d.data.value);
+            .text((d) => formatNumber(d.data.value));
 
         // Recentre each label group so its rendered bbox midpoint
         // coincides with the bubble centre. `getBBox()` returns the
@@ -397,7 +398,7 @@ function fitNameFontSize(r, label) {
 function fitCountFontSize(r, value) {
     const chord = r * 2 * 0.8;
     const ceiling = clampCountFontSize(r);
-    const digits = String(value).length || 1;
+    const digits = formatNumber(value).length;
     const widthCap = chord / (digits * DIGIT_GLYPH_RATIO);
     return Math.max(11, Math.min(ceiling, widthCap));
 }

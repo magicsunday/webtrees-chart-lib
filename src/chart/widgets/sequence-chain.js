@@ -7,6 +7,7 @@
 
 import { select } from "d3-selection";
 import { createChartTooltip, tooltipHeader } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import { safeHref } from "../util/safe-href.js";
 import BaseWidget from "./base-widget.js";
 
@@ -103,11 +104,20 @@ export default class SequenceChain extends BaseWidget {
         const tooltip = createChartTooltip();
 
         items.forEach((item, index) => {
-            track.appendChild(buildBead(item, tooltip));
+            track.appendChild(buildBead(item));
             if (index < items.length - 1) {
                 track.appendChild(buildLink());
             }
         });
+
+        select(track)
+            .selectAll("a.msc-sequence-chain-bead")
+            .data(items)
+            .call(bindTooltipMarks, {
+                root: select(track),
+                tooltip,
+                show: (event, item) => tooltip.show(event, tooltipHeader(beadTooltipBody(item))),
+            });
 
         scroll.appendChild(track);
         root.appendChild(scroll);
@@ -169,13 +179,12 @@ function sanitizeItems(data) {
 }
 
 /**
- * Build one bead `<a>` from a sanitised item, wiring the styled hover tooltip.
+ * Build one bead `<a>` from a sanitised item.
  *
  * @param {{label: string, sublabel: string, title: string, group: string, href: string}} item
- * @param {{show: Function, move: Function, hide: Function}} tooltip
  * @returns {HTMLAnchorElement}
  */
-function buildBead(item, tooltip) {
+function buildBead(item) {
     const bead = document.createElement("a");
     bead.className = "msc-sequence-chain-bead";
     // Route the consumer-supplied href through the scheme guard: a hostile
@@ -203,15 +212,6 @@ function buildBead(item, tooltip) {
     sublabel.textContent = item.sublabel;
 
     bead.append(disc, label, sublabel);
-
-    const tooltipBody = beadTooltipBody(item);
-    // Set the body once on enter (it is constant per bead), then only reposition
-    // on move — avoids re-writing the tooltip innerHTML on every mousemove.
-    bead.addEventListener("mouseenter", (event) => {
-        tooltip.show(event, tooltipHeader(tooltipBody));
-    });
-    bead.addEventListener("mousemove", (event) => tooltip.move(event));
-    bead.addEventListener("mouseleave", () => tooltip.hide());
 
     return bead;
 }

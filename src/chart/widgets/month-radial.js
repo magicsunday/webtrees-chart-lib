@@ -8,6 +8,7 @@
 import { path as d3Path } from "d3-path";
 import { select } from "d3-selection";
 import { arc as d3Arc } from "d3-shape";
+import { formatNumber } from "../../text/format-number.js";
 
 import { truncateToFit } from "../../text/truncate-name.js";
 import {
@@ -17,6 +18,7 @@ import {
     tooltipStat,
     tooltipSub,
 } from "../tooltip.js";
+import { bindTooltipMarks } from "../tooltip-marks.js";
 import { sanitizeLabelValueRows } from "../util/coerce.js";
 import BaseWidget from "./base-widget.js";
 
@@ -40,9 +42,9 @@ let arcLabelSeq = 0;
  * four quadrant gridlines frame the chart, and the peak slot's label sits in
  * the centre. Only the first twelve rows of the payload are plotted.
  *
- * The widget renders pure SVG via d3 — no entrance animation. Hovering a wedge
- * surfaces its label + value through the shared chart tooltip. The widget emits
- * no selection event.
+ * The widget renders pure SVG via d3 — no entrance animation. Hovering or
+ * focusing a wedge surfaces its label + value through the shared chart tooltip.
+ * The widget emits no selection event.
  *
  * Styling hooks (the consumer's stylesheet owns colour — the widget fills the
  * wedges with the `accent` option and strokes the rings/gridlines with the host
@@ -231,18 +233,24 @@ export default class MonthRadial extends BaseWidget {
             .style("fill", accent)
             .style("opacity", 0.85)
             .style("cursor", "default")
-            .on("mouseover", (event, d) => {
-                const sub = typeof d.sub === "string" && d.sub !== "" ? tooltipSub(d.sub) : "";
-                // The consumer may supply a localised, pluralised value string
-                // (e.g. "81 persons"); fall back to the bare formatted number.
-                const stat =
-                    typeof d.tooltipValue === "string" && d.tooltipValue !== ""
-                        ? d.tooltipValue
-                        : d.value.toLocaleString();
-                tooltip.show(event, tooltipLines(tooltipHeader(d.label), sub, tooltipStat(stat)));
-            })
-            .on("mousemove", (event) => tooltip.move(event))
-            .on("mouseout", () => tooltip.hide());
+            .call(bindTooltipMarks, {
+                root: svg,
+                tooltip,
+                label: (d) => `${d.label}: ${formatNumber(d.value)}`,
+                show: (event, d) => {
+                    const sub = typeof d.sub === "string" && d.sub !== "" ? tooltipSub(d.sub) : "";
+                    // The consumer may supply a localised, pluralised value string
+                    // (e.g. "81 persons"); fall back to the bare formatted number.
+                    const stat =
+                        typeof d.tooltipValue === "string" && d.tooltipValue !== ""
+                            ? d.tooltipValue
+                            : formatNumber(d.value);
+                    tooltip.show(
+                        event,
+                        tooltipLines(tooltipHeader(d.label), sub, tooltipStat(stat)),
+                    );
+                },
+            });
 
         // Labels group: the perimeter wedge captions share the muted ink fill
         // (hoisted to their sub-group); the centre caption and its sub-line keep

@@ -1,10 +1,6 @@
-import { afterEach, describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "@jest/globals";
 
 import { formatNumber } from "../../src/text/format-number.js";
-
-afterEach(() => {
-    document.documentElement.removeAttribute("lang");
-});
 
 describe("formatNumber", () => {
     test.each([
@@ -22,9 +18,15 @@ describe("formatNumber", () => {
         expect(formatNumber(1526.5)).toBe((1526.5).toLocaleString());
     });
 
-    test.each(["de", "", "not a language"])("keeps the options for %j", (language) => {
+    test.each([
+        ["de", "de"],
+        ["", undefined],
+        ["not a language", undefined],
+    ])("keeps the options for %j", (language, locale) => {
         document.documentElement.lang = language;
+        const options = { minimumFractionDigits: 1 };
 
-        expect(formatNumber(28, { minimumFractionDigits: 1 })).toMatch(/^28[.,]0$/);
+        expect(formatNumber(28, options)).toBe((28).toLocaleString(locale, options));
+        expect(formatNumber(28, options)).not.toBe(formatNumber(28));
     });
 });

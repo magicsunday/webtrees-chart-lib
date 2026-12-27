@@ -135,7 +135,6 @@ beforeEach(() => {
 
 afterEach(() => {
     document.body.innerHTML = "";
-    document.documentElement.removeAttribute("lang");
     window.matchMedia = undefined;
 });
 

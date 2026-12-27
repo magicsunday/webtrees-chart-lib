@@ -7,6 +7,7 @@
 
 import { easeCubicOut } from "d3-ease";
 import "d3-transition";
+import { releaseTooltip } from "../tooltip-marks.js";
 import { pickPositive } from "../util/coerce.js";
 
 /**
@@ -530,6 +531,7 @@ export default class BaseWidget {
         for (const node of this.target.querySelectorAll(
             `:scope > ${selector}, :scope > .chart-empty-state`,
         )) {
+            releaseTooltip(node);
             node.remove();
         }
     }

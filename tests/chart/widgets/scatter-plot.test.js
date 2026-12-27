@@ -98,8 +98,9 @@ describe("ScatterPlot", () => {
 
     test("shows the points and draws no axis lines", () => {
         stubReducedMotion();
-        pointsOf([{ x: 1900, y: 40 }]);
+        const [only] = pointsOf([{ x: 1900, y: 40 }]);
 
+        expect(Number(only.getAttribute("r"))).toBeGreaterThan(0);
         expect(document.querySelector("#s .msc-scatter-plot-points").getAttribute("opacity")).toBe(
             "1",
         );

@@ -130,7 +130,7 @@ describe("WorldMap — scale legend", () => {
         expect(steps.map(([, color]) => color)).toEqual([
             fill(target, "DE"),
             fill(target, "FR"),
-            "rgb(109, 145, 182)",
+            "rgb(92, 133, 173)",
         ]);
 
         widget.draw([
@@ -495,11 +495,11 @@ describe("WorldMap — region colours", () => {
         [1000, 3],
         [250000, 3],
     ])("a count of %s takes the color of step %s", (count, step) => {
-        // From a pale tint of the accent (15 % accent over white) to the accent.
+        // From a tint of the accent to the accent itself.
         const colors = [
-            "rgb(224, 232, 240)",
-            "rgb(166, 189, 211)",
-            "rgb(109, 145, 182)",
+            "rgb(173, 194, 214)",
+            "rgb(132, 163, 194)",
+            "rgb(92, 133, 173)",
             "rgb(51, 102, 153)",
         ];
         makeTarget();

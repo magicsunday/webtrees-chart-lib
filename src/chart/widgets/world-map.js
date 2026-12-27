@@ -22,7 +22,7 @@ const DEFAULT_OPTIONS = {
 
 /**
  * The lowest count of each color step. The steps grow by magnitude, because the
- * counts of a family tree do: with even steps the home country takes the full
+ * counts of a family tree do. With even steps the home country takes the full
  * color and the other countries look alike.
  */
 const STEPS = [1, 10, 100, 1000];
@@ -39,7 +39,7 @@ const POINT_RADIUS = 3;
  * Each data row joins to a map feature by case-insensitive ISO-3166-1 alpha-2,
  * with the row's `code` trimmed before lookup so backend whitespace (NBSP,
  * leading/trailing spaces from CSV imports) does not silently drop rows.
- * Features without a matching row render with `data-count="0"` and a neutral
+ * Country areas without a matching row render with `data-count="0"` and a neutral
  * fill via the `--chart-empty-fill` CSS variable. A row whose count is not
  * greater than zero is treated like a missing row.
  *
@@ -48,16 +48,17 @@ const POINT_RADIUS = 3;
  * stands for a country whose area is too small for the map. It is drawn as a
  * small circle, and only when it has a row.
  *
- * Caller-overridable: projection (must implement d3-geo's fitSize). Bad geojson (missing FeatureCollection type,
- * non-object features, missing/non-string iso_a2) is filtered in the
- * constructor so render never aborts mid-flight after clearing the target.
+ * Caller-overridable: projection (must implement d3-geo's fitSize). The
+ * constructor throws on a geojson that is not a FeatureCollection and drops
+ * features that are not objects, so render never aborts mid-flight after
+ * clearing the target. A feature without a known ISO code has no row.
  *
  * The widget emits no selection event.
  *
  * Styling hooks (the consumer's stylesheet owns the `--chart-empty-fill` tint —
  * the widget fills matched features inline from the colour scale): the root is
- * `svg.msc-world-map` holding one `path.msc-world-map-region` per feature, each
- * carrying `data-iso` (the feature's resolved ISO code) and `data-count` (the
+ * `svg.msc-world-map` holding one `path.msc-world-map-region` per drawn feature,
+ * each carrying `data-iso` (the feature's resolved ISO code) and `data-count` (the
  * joined value, `0` when no row matched). With a shown `legendLabel` the svg
  * and the `div.msc-world-map-legend` below it sit in a `div.msc-world-map-frame`,
  * which then replaces the svg as the element in the host, so the host's own
@@ -80,7 +81,7 @@ export default class WorldMap extends BaseWidget {
      * }} options
      * The inherited `emptyMessage` option is deliberately omitted: this widget
      * never renders the empty-state placeholder — `draw([])` keeps the map and
-     * paints every feature with `emptyFill` — so an empty message has no effect.
+     * paints every country area with `emptyFill` — so an empty message has no effect.
      */
     constructor(target, options) {
         super(target, options);
@@ -203,7 +204,7 @@ export default class WorldMap extends BaseWidget {
         // Unlike the other widgets, the map's geometry IS the
         // primary signal — readers expect to see the world even
         // when no records landed on it. Skip the empty-state
-        // placeholder and render the map with every country on
+        // placeholder and render the map with every country area on
         // `emptyFill` instead; that still distinguishes "no data
         // recorded" without hiding the chart.
         const rows = sanitizeRows(data);
@@ -214,8 +215,8 @@ export default class WorldMap extends BaseWidget {
 
         // `accent` overrides the default blues palette with a host-supplied colour,
         // so the map stays in sync with the other parts of its view. The lowest step
-        // is a pale tint of it (15 % accent over white), which still reads as the
-        // colour family, and the highest step is the accent itself.
+        // is a tint of it that still stands out from a country without data, and
+        // the highest step is the accent itself.
         //
         // `var(--token)` strings are resolved against the chart host's computed
         // style first, because d3-interpolate can't follow CSS custom properties.
@@ -224,7 +225,7 @@ export default class WorldMap extends BaseWidget {
         const palette =
             accent === null
                 ? (/** @type {number} */ fraction) => interpolateBlues(0.2 + 0.7 * fraction)
-                : interpolateRgb(interpolateRgb("#ffffff", accent)(0.15), accent);
+                : interpolateRgb(interpolateRgb("#ffffff", accent)(0.4), accent);
         const colors = STEPS.map((_, index) => palette(index / (STEPS.length - 1)));
         // Countries without any data stay on the neutral
         // `--chart-empty-fill` so the map still reads as "no record"

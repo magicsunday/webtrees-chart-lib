@@ -162,6 +162,36 @@ describe("BoxPlot — fixed layout constants", () => {
     });
 });
 
+describe("BoxPlot — categories without values", () => {
+    const EMPTY = (category) => ({ category, values: [] });
+
+    test.each(["vertical", "horizontal"])(
+        "a %s plot keeps a gap between categories with values and none at the ends",
+        (orientation) => {
+            const host = makeTarget();
+            new BoxPlot(host, { orientation }).draw([
+                EMPTY("1700s"),
+                SAMPLE[0],
+                EMPTY("1910s"),
+                { category: "1920s", values: [Number.NaN] },
+                SAMPLE[1],
+                EMPTY("2100s"),
+            ]);
+            const axis = orientation === "vertical" ? "x" : "y";
+            const ticks = [...host.querySelectorAll(`.msc-box-plot-${axis}-axis .tick`)];
+
+            expect(ticks.map((tick) => tick.textContent)).toEqual([
+                "1900sn=9",
+                "1910s",
+                "1920s",
+                "1950sn=9",
+            ]);
+            expect(host.querySelectorAll("g.msc-box-plot-cohort")).toHaveLength(2);
+            expect(host.querySelectorAll("[data-msc-mark]")).toHaveLength(2);
+        },
+    );
+});
+
 describe("BoxPlot — rendering", () => {
     test("renders one g.msc-box-plot-cohort per category", () => {
         makeTarget();

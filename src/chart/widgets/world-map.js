@@ -5,10 +5,9 @@
  * LICENSE file distributed with this source code.
  */
 
-import { extent } from "d3-array";
+import { max } from "d3-array";
 import { geoEquirectangular, geoPath } from "d3-geo";
 import { interpolateRgb } from "d3-interpolate";
-import { scaleSequential } from "d3-scale";
 import { interpolateBlues } from "d3-scale-chromatic";
 import { select } from "d3-selection";
 import { formatNumber } from "../../text/format-number.js";
@@ -22,25 +21,44 @@ const DEFAULT_OPTIONS = {
 };
 
 /**
+ * The lowest count of each color step. The steps grow by magnitude, because the
+ * counts of a family tree do. With even steps the home country takes the full
+ * color and the other countries look alike.
+ */
+const STEPS = [1, 10, 100, 1000];
+
+/**
+ * The radius of a point feature in pixels, for a country whose area is too small
+ * for the map.
+ */
+const POINT_RADIUS = 3;
+
+/**
  * D3-powered choropleth map. Geojson is consumer-owned (not bundled).
  *
  * Each data row joins to a map feature by case-insensitive ISO-3166-1 alpha-2,
  * with the row's `code` trimmed before lookup so backend whitespace (NBSP,
  * leading/trailing spaces from CSV imports) does not silently drop rows.
- * Features without a matching row render with `data-count="0"` and a neutral
- * fill via the `--chart-empty-fill` CSS variable.
+ * Country areas without a matching row render with `data-count="0"` and a neutral
+ * fill via the `--chart-empty-fill` CSS variable. A row whose count is not
+ * greater than zero is treated like a missing row.
  *
- * Caller-overridable: projection (must implement d3-geo's fitSize) and colour
- * scale (d3-scale-compatible). Bad geojson (missing FeatureCollection type,
- * non-object features, missing/non-string iso_a2) is filtered in the
- * constructor so render never aborts mid-flight after clearing the target.
+ * The colour of a feature is the step its count falls into, and a step has the
+ * same colour in every map of the same accent. A feature with a `Point` geometry
+ * stands for a country whose area is too small for the map. It is drawn as a
+ * small circle, and only when it has a row.
+ *
+ * Caller-overridable: projection (must implement d3-geo's fitSize). The
+ * constructor throws on a geojson that is not a FeatureCollection and drops
+ * features that are not objects. The geometry of the other features is not
+ * checked. A feature without a known ISO code has no row.
  *
  * The widget emits no selection event.
  *
  * Styling hooks (the consumer's stylesheet owns the `--chart-empty-fill` tint —
  * the widget fills matched features inline from the colour scale): the root is
- * `svg.msc-world-map` holding one `path.msc-world-map-region` per feature, each
- * carrying `data-iso` (the feature's resolved ISO code) and `data-count` (the
+ * `svg.msc-world-map` holding one `path.msc-world-map-region` per drawn feature,
+ * each carrying `data-iso` (the feature's resolved ISO code) and `data-count` (the
  * joined value, `0` when no row matched). With a shown `legendLabel` the svg
  * and the `div.msc-world-map-legend` below it sit in a `div.msc-world-map-frame`,
  * which then replaces the svg as the element in the host, so the host's own
@@ -63,7 +81,7 @@ export default class WorldMap extends BaseWidget {
      * }} options
      * The inherited `emptyMessage` option is deliberately omitted: this widget
      * never renders the empty-state placeholder — `draw([])` keeps the map and
-     * paints every feature with `emptyFill` — so an empty message has no effect.
+     * paints every country area with `emptyFill` — so an empty message has no effect.
      */
     constructor(target, options) {
         super(target, options);
@@ -88,10 +106,9 @@ export default class WorldMap extends BaseWidget {
 
     /**
      * The localized caption of the colour scale legend. An empty string shows no
-     * legend, and so does a draw that colours no country. The legend states the
-     * lowest and highest count of the colour scale, which spans from zero to
-     * the count when all counts are equal, or to one when they are all zero. Its
-     * height counts against the widget's height. A host that
+     * legend, and so does a draw that colours no country. The legend names the
+     * range of each colour step up to the one of the highest count. Its height
+     * counts against the widget's height. A host that
      * has no layout when it is drawn into (hidden or detached) cannot measure
      * the legend, so the widget then grows by the legend's height.
      *
@@ -112,8 +129,8 @@ export default class WorldMap extends BaseWidget {
 
     /**
      * The GeoJSON `FeatureCollection` whose features are rendered as choropleth
-     * regions. Null and undefined features are filtered out so draw never aborts
-     * mid-flight after clearing the target.
+     * regions. Features that are not objects are dropped, the geometry of the
+     * others is not checked.
      *
      * @returns {object}
      */
@@ -176,7 +193,9 @@ export default class WorldMap extends BaseWidget {
     }
 
     /**
-     * @param {Array<{code: string, label?: string, count: number}>|null|undefined} data
+     * @param {Array<{code: string, label?: string, count: number, tooltip?: string}>|null|undefined} data
+     *   One row per country. `tooltip` replaces the formatted count in the tooltip
+     *   and in the accessible name, for example to add a share.
      * @returns {SVGSVGElement|HTMLElement}
      */
     draw(data) {
@@ -185,7 +204,7 @@ export default class WorldMap extends BaseWidget {
         // Unlike the other widgets, the map's geometry IS the
         // primary signal — readers expect to see the world even
         // when no records landed on it. Skip the empty-state
-        // placeholder and render the map with every country on
+        // placeholder and render the map with every country area on
         // `emptyFill` instead; that still distinguishes "no data
         // recorded" without hiding the chart.
         const rows = sanitizeRows(data);
@@ -194,47 +213,28 @@ export default class WorldMap extends BaseWidget {
         const width = this._resolveWidth(DEFAULT_OPTIONS.width);
         const height = this._resolveHeight(DEFAULT_OPTIONS.height);
 
-        const colorDomain = extent(rows, (row) => row.count);
-        // Distinct extent ends are only possible for a non-empty `rows`, so the
-        // second arm always holds two numbers.
-        /** @type {[number, number]} */
-        const domain =
-            colorDomain[0] === colorDomain[1]
-                ? [0, colorDomain[1] || 1]
-                : /** @type {[number, number]} */ (colorDomain);
-        /** @type {import("d3-scale").ScaleSequential<string>} */
-        let color;
-        // `accent` overrides the default blues palette with a
-        // host-supplied colour. The scale fades countries from a
-        // pale paper-toned start to the full accent at the
-        // domain's top end so the Places-tab map stays in sync
-        // with the tab pill + the consumer's server-rendered
-        // horizontal bars (sage / slate / wine) instead of always
-        // painting blue. Falls back to the d3-blues palette when
-        // no accent is supplied.
+        // `accent` overrides the default blues palette with a host-supplied colour,
+        // so the map stays in sync with the other parts of its view. The lowest step
+        // is a tint of it that still stands out from a country without data, and
+        // the highest step is the accent itself.
         //
-        // `var(--token)` strings are resolved against the chart
-        // host's computed style before being handed to
-        // `interpolateRgb` — d3-interpolate can't follow CSS
-        // custom properties on its own.
+        // `var(--token)` strings are resolved against the chart host's computed
+        // style first, because d3-interpolate can't follow CSS custom properties.
         const accentRaw = this._accent ?? null;
         const accent = accentRaw === null ? null : resolveCssColor(this.target, accentRaw);
-        if (accent === null) {
-            color = scaleSequential(interpolateBlues).domain(domain);
-        } else {
-            // Start the scale at a pale-accent tint (15 % accent
-            // over white) so even the lowest-count country reads
-            // as the view's colour family rather than washed-out
-            // white. The high end stays at the full accent.
-            const palest = interpolateRgb("#ffffff", accent)(0.15);
-            color = scaleSequential(interpolateRgb(palest, accent)).domain(domain);
-        }
+        const palette =
+            accent === null
+                ? (/** @type {number} */ fraction) => interpolateBlues(0.2 + 0.7 * fraction)
+                : interpolateRgb(interpolateRgb("#ffffff", accent)(0.4), accent);
+        const colors = STEPS.map((_, index) => palette(index / (STEPS.length - 1)));
         // Countries without any data stay on the neutral
         // `--chart-empty-fill` so the map still reads as "no record"
         // for those territories — the accent scale is reserved for
         // countries that contributed a count.
         const emptyFill = "var(--chart-empty-fill, #eee)";
-        const features = /** @type {{features: any[]}} */ (this._geojson).features;
+        const features = /** @type {{features: any[]}} */ (this._geojson).features.filter(
+            (feature) => feature.geometry?.type !== "Point" || byIso.has(upperIso(feature)),
+        );
 
         let root = this.target;
         let mapHeight = height;
@@ -244,7 +244,11 @@ export default class WorldMap extends BaseWidget {
             root.style.cssText = `width: 100%; min-width: 0; max-width: ${width}px; margin: 0 auto;`;
             this.target.append(root);
             // The legend goes in first: the map gets the height it leaves over.
-            const legend = appendLegend(root, this.legendLabel, domain, color);
+            const legend = appendLegend(
+                root,
+                this.legendLabel,
+                colors.slice(0, stepOf(/** @type {number} */ (max(rows, (row) => row.count))) + 1),
+            );
             mapHeight = Math.max(1, height - legend.offsetHeight);
         }
 
@@ -252,7 +256,7 @@ export default class WorldMap extends BaseWidget {
             [width, mapHeight],
             /** @type {import("d3-geo").ExtendedFeatureCollection} */ (this._geojson),
         );
-        const path = geoPath(projection);
+        const path = geoPath(projection).pointRadius(POINT_RADIUS);
 
         // Without a legend the svg is appended to the host. Inside the frame it
         // goes in front of the legend and is a block, so no baseline gap opens
@@ -281,7 +285,7 @@ export default class WorldMap extends BaseWidget {
                 const row = byIso.get(upperIso(feature));
                 // Every joined node is a `<path>` (see `.join("path")` above).
                 /** @type {SVGPathElement} */ (this).style.fill = row
-                    ? color(row.count)
+                    ? /** @type {string} */ (colors[stepOf(row.count)])
                     : emptyFill;
             },
         );
@@ -289,7 +293,7 @@ export default class WorldMap extends BaseWidget {
         const tooltip = createChartTooltip();
 
         /**
-         * Return the name of a country with data and its formatted number.
+         * Return the name of a country with data and what the tooltip says about it.
          *
          * @param {{properties?: {[key: string]: unknown} | null}} feature
          *
@@ -297,9 +301,14 @@ export default class WorldMap extends BaseWidget {
          */
         const caption = (feature) => {
             const iso = upperIso(feature);
-            const row = /** @type {{label?: string, count: number}} */ (byIso.get(iso));
+            const row = /** @type {{label?: string, count: number, tooltip?: string}} */ (
+                byIso.get(iso)
+            );
 
-            return [String(row.label ?? feature.properties?.name ?? iso), formatNumber(row.count)];
+            return [
+                String(row.label ?? feature.properties?.name ?? iso),
+                row.tooltip ?? formatNumber(row.count),
+            ];
         };
 
         // Countries without data stay quiet. A tooltip that shows "0" reads as
@@ -321,35 +330,58 @@ export default class WorldMap extends BaseWidget {
 }
 
 /**
- * Sample the very same scale that paints the polygons; do not infer endpoints
- * from the map's rendered countries, since a row can lack a polygon.
+ * The index of the color step that a count falls into.
+ *
+ * @param {number} count A count greater than zero
+ *
+ * @returns {number}
+ */
+function stepOf(count) {
+    return Math.max(0, STEPS.filter((lowest) => count >= lowest).length - 1);
+}
+
+/**
+ * Append the legend, one swatch with its range for each color.
  *
  * @param {HTMLElement} target
  * @param {string} label
- * @param {[number, number]} domain
- * @param {import("d3-scale").ScaleSequential<string>} color
+ * @param {string[]} colors The colors of the steps, from the lowest on
  *
  * @returns {HTMLDivElement}
  */
-function appendLegend(target, label, [low, high], color) {
-    const legend = select(target).append("div").attr("class", "msc-world-map-legend");
-    legend.append("div").text(`${label}: ${formatNumber(low)}–${formatNumber(high)}`);
+function appendLegend(target, label, colors) {
+    const legend = select(target)
+        .append("div")
+        .attr("class", "msc-world-map-legend")
+        .style("display", "flex")
+        .style("flex-wrap", "wrap")
+        .style("gap", "0 1em");
+    legend.append("span").text(label);
 
-    const swatches = legend.append("div").attr("aria-hidden", "true").style("display", "flex");
-    for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
-        swatches
-            .append("span")
-            .style("flex", "1")
+    colors.forEach((color, index) => {
+        const lowest = /** @type {number} */ (STEPS[index]);
+        const next = STEPS[index + 1];
+        const step = legend.append("span").attr("class", "msc-world-map-legend-step");
+        step.append("span")
+            .attr("aria-hidden", "true")
+            .style("display", "inline-block")
+            .style("width", "0.75em")
             .style("height", "0.75em")
-            .style("background-color", color(low + (high - low) * fraction));
-    }
+            .style("margin-inline-end", "0.35em")
+            .style("background-color", color);
+        step.append("span").text(
+            next === undefined
+                ? `≥ ${formatNumber(lowest)}`
+                : `${formatNumber(lowest)}–${formatNumber(next - 1)}`,
+        );
+    });
 
     return /** @type {HTMLDivElement} */ (legend.node());
 }
 
 /**
  * @param {unknown} data
- * @returns {Array<{code: string, label?: string, count: number}>}
+ * @returns {Array<{code: string, label?: string, count: number, tooltip?: string}>} The usable rows with a count greater than zero
  */
 function sanitizeRows(data) {
     if (!Array.isArray(data)) {
@@ -364,14 +396,10 @@ function sanitizeRows(data) {
             continue;
         }
         const code = row.code.trim().toUpperCase();
-        if (code.length === 0) {
+        if (code.length === 0 || !Number.isFinite(row.count) || row.count <= 0) {
             continue;
         }
-        out.push({
-            ...row,
-            code,
-            count: Number.isFinite(row.count) ? row.count : 0,
-        });
+        out.push({ ...row, code });
     }
     return out;
 }

@@ -160,9 +160,22 @@ export function markLabel(place, series, value) {
  * it, and what takes back the highlight of its chart. The charts of a page share
  * one tooltip.
  *
- * @type {{mark: Element, undo: () => void} | null}
+ * @type {{mark: Element, undo: () => void, hide: () => void} | null}
  */
 let shown = null;
+
+/**
+ * Close the tooltip when it belongs to a mark of a chart that is about to be
+ * removed. Not every browser reports that a removed element loses the focus.
+ *
+ * @param {Element} root The root of the chart.
+ */
+export function releaseTooltip(root) {
+    if (shown !== null && root.contains(shown.mark)) {
+        shown.hide();
+        shown = null;
+    }
+}
 
 /**
  * Open the tooltip of a chart for the mouse and for the keyboard. The marks of
@@ -210,7 +223,7 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
      */
     const open = (event, datum, mark) => {
         shown?.undo();
-        shown = { mark, undo: () => hide?.(datum, mark) };
+        shown = { mark, undo: () => hide?.(datum, mark), hide: () => tooltip.hide() };
         show(event, datum, mark);
     };
 

@@ -60,10 +60,11 @@ const ORIENTATIONS = new Set(["vertical", "horizontal"]);
  * Styling hooks (the consumer's stylesheet owns colour — the widget ships no
  * opinionated palette): `.msc-box-plot` (root svg) wraps one inner `<g>` holding
  * the category axis (`.msc-box-plot-x-axis` / `.msc-box-plot-y-axis`, whose
- * ticks each carry a `text.msc-box-plot-sample-size` count), the gridded value
- * axis (`.msc-box-plot-y-axis--grid` / `.msc-box-plot-x-axis--grid`), and the
- * `.msc-box-plot-boxes` group. Each cohort is a `g.msc-box-plot-cohort` (plus
- * any caller-supplied `class`) holding `rect.msc-box-plot-box` (the IQR box),
+ * ticks each carry a `text.msc-box-plot-sample-size` with the count, empty for a
+ * category without values), the gridded value axis
+ * (`.msc-box-plot-y-axis--grid` / `.msc-box-plot-x-axis--grid`), and the
+ * `.msc-box-plot-boxes` group. Each category with values is a
+ * `g.msc-box-plot-cohort` (plus any caller-supplied `class`) holding `rect.msc-box-plot-box` (the IQR box),
  * the median — either a single `line.msc-box-plot-median` or, around the centred
  * `text.msc-box-plot-median-value`, a
  * `line.msc-box-plot-median.msc-box-plot-median--left` /
@@ -152,7 +153,9 @@ export default class BoxPlot extends BaseWidget {
      *   Categories with fewer than four samples render as a
      *   degenerate box (just the median + sample dots) so a
      *   sparse cohort still shows up rather than being silently
-     *   dropped.
+     *   dropped. A category without values keeps its place on the
+     *   axis as a gap when it lies between two categories with
+     *   values, and is left out at both ends.
      *
      * @returns {SVGSVGElement|HTMLElement}
      */
@@ -163,7 +166,7 @@ export default class BoxPlot extends BaseWidget {
             return this.renderEmptyState(this.emptyMessage);
         }
 
-        const cohorts = data
+        const rows = data
             .filter((row) => row !== null && typeof row === "object" && Array.isArray(row.values))
             .map((row) => ({
                 category: String(row.category ?? ""),
@@ -177,7 +180,9 @@ export default class BoxPlot extends BaseWidget {
                     .filter((value) => Number.isFinite(value))
                     .sort(ascending),
             }))
-            .filter((row) => row.category !== "" && row.values.length > 0)
+            .filter((row) => row.category !== "");
+        const cohorts = rows
+            .filter((row) => row.values.length > 0)
             .map((row) => {
                 const stats = this._computeStats(row.values);
                 return { ...row, ...stats };
@@ -187,6 +192,11 @@ export default class BoxPlot extends BaseWidget {
             return this.renderEmptyState(this.emptyMessage);
         }
 
+        const hasValues = rows.map((row) => row.values.length > 0);
+        const categories = rows
+            .slice(hasValues.indexOf(true), hasValues.lastIndexOf(true) + 1)
+            .map((row) => row.category);
+
         const margin = this.margin;
         const height = this._resolveHeight(DEFAULT_OPTIONS.height);
         const width = this._resolveWidth(600, 240);
@@ -195,7 +205,7 @@ export default class BoxPlot extends BaseWidget {
         const isVertical = this._orientation === "vertical";
 
         const categorical = scaleBand()
-            .domain(cohorts.map((row) => row.category))
+            .domain(categories)
             .range(isVertical ? [0, innerWidth] : [0, innerHeight])
             .padding(BOX_PADDING);
 

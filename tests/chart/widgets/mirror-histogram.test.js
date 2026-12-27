@@ -186,9 +186,7 @@ describe("MirrorHistogram tooltip text", () => {
         const tooltip = hoverTopBar({ label: "A", value: 1234 });
 
         expect(tooltip.querySelector("strong").textContent).toBe("A");
-        expect(tooltip.querySelector(".msc-chart-tooltip__stat").textContent).toBe(
-            (1234).toLocaleString(),
-        );
+        expect(tooltip.querySelector(".msc-chart-tooltip__stat").textContent).toBe("1,234");
     });
 
     test("uses the optional tooltip label and body of the row when they are set", () => {

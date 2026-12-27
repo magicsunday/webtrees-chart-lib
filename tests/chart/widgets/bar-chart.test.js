@@ -5,6 +5,7 @@ import { transition } from "d3-transition";
 import BarChart from "src/chart/widgets/bar-chart.js";
 import { targetMaker } from "../../support/make-target.js";
 import { stubReducedMotion } from "../../support/match-media.js";
+import { stubTextLength } from "../../support/text-length.js";
 
 afterEach(() => {
     // Kill any pending entry transition so a d3 timer never outlives the test.
@@ -28,30 +29,6 @@ const SAMPLE = [
 ];
 
 const makeTarget = targetMaker("b");
-
-/**
- * Give jsdom a text measure derived from the measured node's text.
- *
- * @param {(text: string) => number} measure
- * @returns {() => void} Restores the previous state.
- */
-function stubTextLength(measure) {
-    const previous = Object.getOwnPropertyDescriptor(SVGElement.prototype, "getComputedTextLength");
-    Object.defineProperty(SVGElement.prototype, "getComputedTextLength", {
-        configurable: true,
-        value() {
-            return measure(this.textContent ?? "");
-        },
-    });
-
-    return () => {
-        if (previous === undefined) {
-            Reflect.deleteProperty(SVGElement.prototype, "getComputedTextLength");
-        } else {
-            Object.defineProperty(SVGElement.prototype, "getComputedTextLength", previous);
-        }
-    };
-}
 
 /** @returns {SVGPathElement[]} every rendered bar <path> under #b */
 const barPaths = () => [...document.querySelectorAll("#b svg path.msc-bar-chart-bar")];

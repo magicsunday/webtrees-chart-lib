@@ -5,6 +5,7 @@
  * LICENSE file distributed with this source code.
  */
 
+import { truncateText } from "../text/truncate-name.js";
 import { LAYOUT_VERTICAL_NODE_HEIGHT_OFFSET } from "./constants.js";
 import TextRenderer from "./text-renderer.js";
 
@@ -146,22 +147,8 @@ export default class DateRenderer extends TextRenderer {
         const fontSize = object.style("font-size");
         const fontWeight = object.style("font-weight");
 
-        let working = date;
-        let truncated = false;
-
-        // Repeat removing the last char until the width matches
-        while (
-            this.measureText(working, fontSize, fontWeight) > availableWidth &&
-            working.length > 1
-        ) {
-            working = working.slice(0, -1).trim();
-            truncated = true;
-        }
-
-        if (working[working.length - 1] === ".") {
-            working = working.slice(0, -1).trim();
-        }
-
-        return truncated ? `${working}…` : working;
+        return truncateText(date, availableWidth, (text) =>
+            this.measureText(text, fontSize, fontWeight),
+        );
     }
 }

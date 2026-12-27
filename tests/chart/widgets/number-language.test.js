@@ -135,7 +135,6 @@ beforeEach(() => {
 
 afterEach(() => {
     document.body.innerHTML = "";
-    document.documentElement.removeAttribute("lang");
     window.matchMedia = undefined;
 });
 
@@ -319,6 +318,36 @@ describe("numbers follow the language of the page", () => {
         );
 
         expect(size * 0.6 * "1,526,000,000".length).toBeLessThanOrEqual(radius * 1.6 + 0.001);
+    });
+
+    test("the share in the tooltip of a stacked bar", () => {
+        document.documentElement.lang = "ar-EG";
+        const el = makeTarget();
+        new StackedBar(el, {}).draw({
+            categories: ["A"],
+            series: [
+                { name: "One", data: [1] },
+                { name: "Two", data: [3] },
+            ],
+        });
+        el.querySelector('[tabindex="0"]').focus();
+
+        expect(document.querySelector(".msc-chart-tooltip__row").textContent).toMatch(/\(٢٥%\)$/);
+    });
+
+    test("the ranges in the legend of a world map", () => {
+        document.documentElement.lang = "ar-EG";
+        const el = makeTarget();
+        new WorldMap(el, { geojson: GEOJSON, legendLabel: "Records" }).draw([
+            { code: "DE", count: 1000 },
+        ]);
+
+        expect(
+            Array.from(
+                el.querySelectorAll(".msc-world-map-legend-step"),
+                (step) => step.textContent,
+            ),
+        ).toEqual(["١–٩", "١٠–٩٩", "١٠٠–٩٩٩", "≥ ١٬٠٠٠"]);
     });
 
     test("the sample size of a box", () => {

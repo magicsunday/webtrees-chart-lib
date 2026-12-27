@@ -136,7 +136,7 @@ export function truncateNames(names, availableWidth, measureFn, options = {}) {
             if (dropEmptyBracketed && name.label.startsWith("(") && name.label.endsWith(")")) {
                 name.label = "";
             } else {
-                name.label = `${name.label.slice(0, 1)}.`;
+                name.label = `${[...name.label][0]}.`;
             }
 
             text = joinedText();
@@ -151,10 +151,35 @@ export function truncateNames(names, availableWidth, measureFn, options = {}) {
 }
 
 /**
- * Removes trailing characters from the text content of a text element until the
- * rendered text including an appended ellipsis fits within `maxWidth`. A text
- * that already fits is returned unchanged. When not even one character fits next
- * to the ellipsis, only the ellipsis is left.
+ * Removes trailing characters from a text until the text including an appended
+ * ellipsis fits within `maxWidth`. A text that already fits is returned unchanged.
+ * When not even one character fits next to the ellipsis, only the ellipsis is left.
+ * A character of two code units is removed as a whole.
+ *
+ * @param {string} text
+ * @param {number} maxWidth                    Maximum allowed rendered width in pixels
+ * @param {(text: string) => number} measureFn Returns the rendered width of a text
+ *
+ * @returns {string} The final (possibly truncated) text
+ */
+export function truncateText(text, maxWidth, measureFn) {
+    if (measureFn(text) <= maxWidth) {
+        return text;
+    }
+
+    const characters = [...text];
+
+    do {
+        characters.pop();
+    } while (characters.length > 0 && measureFn(characters.join("") + ELLIPSIS) > maxWidth);
+
+    // A dot left at the end would read as a typo in front of the ellipsis.
+    return characters.join("").replace(/[\s.]+$/, "") + ELLIPSIS;
+}
+
+/**
+ * Shortens the text content of a text element to the given width, see
+ * {@link truncateText}.
  *
  * @template {SVGTextContentElement} TElement
  * @param {import("d3-selection").Selection<TElement, any, any, any>} tspan D3 selection of a text-content element (`<tspan>`, `<text>` or `<textPath>`)
@@ -164,19 +189,12 @@ export function truncateNames(names, availableWidth, measureFn, options = {}) {
  */
 export function truncateToFit(tspan, maxWidth) {
     const node = /** @type {SVGTextContentElement} */ (tspan.node());
-    let text = tspan.text();
+    const text = truncateText(tspan.text(), maxWidth, (candidate) => {
+        tspan.text(candidate);
 
-    if (node.getComputedTextLength() <= maxWidth) {
-        return text;
-    }
+        return node.getComputedTextLength();
+    });
 
-    do {
-        text = text.slice(0, -1);
-        tspan.text(text + ELLIPSIS);
-    } while (text !== "" && node.getComputedTextLength() > maxWidth);
-
-    // A dot left at the end would read as a typo in front of the ellipsis.
-    text = text.replace(/[\s.]+$/, "") + ELLIPSIS;
     tspan.text(text);
 
     return text;

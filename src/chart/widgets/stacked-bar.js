@@ -353,7 +353,7 @@ export default class StackedBar extends BaseWidget {
                     event,
                     tooltipLines(
                         tooltipHeader(header),
-                        tooltipRow(seriesName, `${formatNumber(value)} (${share}%)`),
+                        tooltipRow(seriesName, `${formatNumber(value)} (${formatNumber(share)}%)`),
                         tooltipSub(totalCategoryTpl.replace("{count}", formatNumber(total))),
                     ),
                 );

@@ -4,6 +4,7 @@ import { select } from "d3-selection";
 import LineChart from "src/chart/widgets/line-chart.js";
 import { targetMaker } from "../../support/make-target.js";
 import { stubReducedMotion } from "../../support/match-media.js";
+import { stubTextLength } from "../../support/text-length.js";
 
 afterEach(() => {
     document.body.innerHTML = "";
@@ -53,6 +54,92 @@ describe("LineChart — empty states", () => {
             series: [{ name: "x", values: [0, 0] }],
         });
         expect(document.querySelector("#l > .chart-empty-state")).not.toBeNull();
+    });
+});
+
+describe("LineChart — a line at zero", () => {
+    const draw = (values) => {
+        const host = makeTarget();
+        new LineChart(host, { zeroIsData: true }).draw({
+            categories: ["1900s", "1910s", "1920s"],
+            series: [{ name: "rate", values }],
+        });
+
+        return host;
+    };
+
+    test("zeroIsData draws values that are all zero on the baseline", () => {
+        const host = draw([0, null, 0]);
+        const points = [...host.querySelectorAll("circle.msc-line-chart-point")];
+        const ticks = [...host.querySelectorAll(".msc-line-chart-y-axis .tick")];
+
+        expect(host.querySelector(".chart-empty-state")).toBeNull();
+        expect(points).toHaveLength(2);
+        expect(ticks[0].textContent).toBe("0");
+        for (const point of points) {
+            expect(ticks[0].getAttribute("transform")).toBe(
+                `translate(0,${Number(point.getAttribute("cy")) + 0.5})`,
+            );
+        }
+        expect(ticks.length).toBeGreaterThan(1);
+    });
+
+    test("zeroIsData keeps the empty message for a chart of gaps", () => {
+        expect(draw([null, null, null]).querySelector(".chart-empty-state")).not.toBeNull();
+    });
+});
+
+describe("LineChart — thinCategoryLabels", () => {
+    const categories = Array.from({ length: 12 }, (_, index) => `${index + 10}th`);
+    const labels = (options, width, measure = (text) => text.length * 10) => {
+        const host = makeTarget("l", { width });
+        const restore = stubTextLength(measure);
+        new LineChart(host, options).draw({
+            categories,
+            series: [{ name: "births", values: categories.map((_, index) => index + 1) }],
+        });
+        restore();
+
+        return [...host.querySelectorAll(".msc-line-chart-x-axis .tick")].map(
+            (tick) => tick.querySelector("text").textContent,
+        );
+    };
+
+    test("a narrow chart leaves out the labels that would overlap and keeps every tick and point", () => {
+        const texts = labels({ thinCategoryLabels: true, xLabelEvery: 5 }, 364);
+
+        // 300 pixels for 12 categories give a step of 25, a label takes 40.
+        expect(texts).toEqual(categories.map((text, index) => (index % 2 === 0 ? text : "")));
+        expect(document.querySelectorAll("circle.msc-line-chart-point")).toHaveLength(12);
+    });
+
+    test("a wide chart keeps every label, whatever xLabelEvery says", () => {
+        expect(labels({ thinCategoryLabels: true, xLabelEvery: 5 }, 1200)).toEqual(categories);
+    });
+
+    test("without the option the labels follow xLabelEvery", () => {
+        expect(labels({ xLabelEvery: 5 }, 364).filter((text) => text !== "")).toEqual([
+            "10th",
+            "15th",
+            "20th",
+        ]);
+    });
+
+    test("a label of several lines that is left out has no name either", () => {
+        const host = makeTarget("l", { width: 364 });
+        const restore = stubTextLength((text) => text.length * 10);
+        new LineChart(host, { thinCategoryLabels: true }).draw({
+            categories: categories.map((text) => `${text}\ncent.`),
+            series: [{ name: "births", values: categories.map(() => 1) }],
+        });
+        restore();
+        const texts = [...host.querySelectorAll(".msc-line-chart-x-axis text")];
+
+        // "cent." is the wider line with 50 pixels, so every third label stays.
+        expect(texts.map((text) => text.getAttribute("aria-label"))).toEqual(
+            categories.map((text, index) => (index % 3 === 0 ? `${text} cent.` : null)),
+        );
+        expect(texts[1].childElementCount).toBe(0);
     });
 });
 

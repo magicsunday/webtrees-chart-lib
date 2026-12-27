@@ -244,7 +244,7 @@ const ROWS = [
         name: "WorldMap",
         Widget: WorldMap,
         options: { geojson: GEOJSON },
-        payload: [{ code: "DE", count: 3, label: HOSTILE }],
+        payload: [{ code: "DE", count: 3, label: HOSTILE, tooltip: HOSTILE }],
     },
 ];
 

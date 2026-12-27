@@ -101,37 +101,50 @@ describe("WorldMap — empty + null states", () => {
 });
 
 describe("WorldMap — scale legend", () => {
-    test("samples the actual scale, including a domain endpoint without a rendered polygon", () => {
+    const legendSteps = (target) =>
+        Array.from(target.querySelectorAll(".msc-world-map-legend-step"), (step) => [
+            step.textContent,
+            step.firstElementChild.style.backgroundColor,
+        ]);
+    const fill = (target, iso) => target.querySelector(`path[data-iso='${iso}']`).style.fill;
+
+    test("names each step up to the highest count with the color of its regions", () => {
         const target = makeTarget();
         const widget = new WorldMap(target, {
             geojson: FAKE_GEO,
-            accent: "#214c90",
+            accent: "#336699",
             legendLabel: "Records",
         });
+        // Monaco has no region on this map, its count still decides on the last step.
         widget.draw([
             { code: "DE", count: 2 },
-            { code: "FR", count: 6 },
-            { code: "MC", count: 10 },
+            { code: "FR", count: 60 },
+            { code: "MC", count: 100 },
         ]);
 
-        const legend = target.querySelector(".msc-world-map-legend");
-        const swatches = legend.querySelectorAll("span");
-        const [de, fr] = target.querySelectorAll("path");
-        const fills = [de.style.fill, fr.style.fill];
-
-        expect(legend.textContent).toBe("Records: 2–10");
-        expect(swatches[0].style.backgroundColor).toBe(fills[0]);
-        expect(swatches[2].style.backgroundColor).toBe(fills[1]);
-        expect(fills[0]).not.toBe(fills[1]);
+        const steps = legendSteps(target);
+        expect(target.querySelector(".msc-world-map-legend").firstElementChild.textContent).toBe(
+            "Records",
+        );
+        expect(steps.map(([text]) => text)).toEqual(["1–9", "10–99", "100–999"]);
+        expect(steps.map(([, color]) => color)).toEqual([
+            fill(target, "DE"),
+            fill(target, "FR"),
+            "rgb(109, 145, 182)",
+        ]);
 
         widget.draw([
-            { code: "DE", count: 2 },
-            { code: "FR", count: 10 },
+            { code: "DE", count: 1000 },
+            { code: "FR", count: 9 },
         ]);
         expect(target.querySelectorAll(".msc-world-map-legend")).toHaveLength(1);
-        expect(target.querySelector("path[data-iso='FR']").style.fill).toBe(
-            swatches[4].style.backgroundColor,
-        );
+        expect(legendSteps(target).map(([text]) => text)).toEqual([
+            "1–9",
+            "10–99",
+            "100–999",
+            `≥ ${(1000).toLocaleString("en")}`,
+        ]);
+        expect(legendSteps(target)[3][1]).toBe(fill(target, "DE"));
 
         widget.draw([{ code: "MC", count: 10 }]);
         expect(target.querySelector(".msc-world-map-legend")).toBeNull();
@@ -184,45 +197,6 @@ describe("WorldMap — scale legend", () => {
         ]);
     });
 
-    test("trims the caption, formats the endpoints and places the swatches on the scale", () => {
-        const target = makeTarget();
-        const widget = new WorldMap(target, {
-            geojson: FAKE_GEO,
-            legendLabel: "  Records  ",
-        });
-        widget.draw([
-            { code: "DE", count: 2000 },
-            { code: "FR", count: 4000 },
-            { code: "MC", count: 10000 },
-            { code: "AD", count: 8000 },
-        ]);
-
-        const legend = target.querySelector(".msc-world-map-legend");
-        expect(legend.firstElementChild.textContent).toBe(
-            `Records: ${(2000).toLocaleString()}–${(10000).toLocaleString()}`,
-        );
-
-        const bar = legend.lastElementChild;
-        expect(bar.getAttribute("aria-hidden")).toBe("true");
-        const swatches = Array.from(bar.children, (swatch) => swatch.style.backgroundColor);
-        const fill = (iso) => target.querySelector(`path[data-iso='${iso}']`).style.fill;
-        // 4000 lies a quarter of the way from 2000 to 10000.
-        expect(swatches[1]).toBe(fill("FR"));
-
-        widget.draw([
-            { code: "DE", count: 6000 },
-            { code: "FR", count: 8000 },
-            { code: "MC", count: 2000 },
-            { code: "AD", count: 10000 },
-        ]);
-        const redrawn = Array.from(
-            target.querySelectorAll(".msc-world-map-legend span"),
-            (swatch) => swatch.style.backgroundColor,
-        );
-        expect(redrawn[2]).toBe(fill("DE"));
-        expect(redrawn[3]).toBe(fill("FR"));
-    });
-
     test.each([
         ["blank", "   "],
         ["not a string", 7],
@@ -258,21 +232,6 @@ describe("WorldMap — scale legend", () => {
         expect(target.lastElementChild.getAttribute("style")).toBe(
             "max-width: 100%; height: auto;",
         );
-    });
-
-    test("states the scale endpoints of a draw with equal counts", () => {
-        const target = makeTarget();
-        const widget = new WorldMap(target, { geojson: FAKE_GEO, legendLabel: "Records" });
-        widget.draw([{ code: "DE", count: 5 }]);
-
-        const legend = target.querySelector(".msc-world-map-legend");
-        const swatches = Array.from(
-            legend.querySelectorAll("span"),
-            (swatch) => swatch.style.backgroundColor,
-        );
-        expect(legend.firstElementChild.textContent).toBe("Records: 0–5");
-        expect(swatches[0]).not.toBe(swatches[4]);
-        expect(swatches[4]).toBe(target.querySelector("path[data-iso='DE']").style.fill);
     });
 });
 
@@ -390,15 +349,22 @@ describe("WorldMap — data sanitization", () => {
         expect(byIso.FR).toBe("0");
     });
 
-    test("rows with non-finite count are coerced to 0", () => {
+    test.each([
+        ["not a number", Number.NaN],
+        ["infinite", Number.POSITIVE_INFINITY],
+        ["zero", 0],
+        ["negative", -3],
+    ])("a row whose count is %s is treated like a missing row", (_, count) => {
         makeTarget();
-        new WorldMap("#m", { geojson: FAKE_GEO }).draw([
-            { code: "DE", label: "Germany", count: Number.NaN },
+        new WorldMap("#m", { geojson: FAKE_GEO, legendLabel: "Records" }).draw([
+            { code: "DE", label: "Germany", count },
         ]);
-        const de = Array.from(document.querySelectorAll("#m svg path.msc-world-map-region")).find(
-            (p) => p.getAttribute("data-iso") === "DE",
-        );
+        const de = document.querySelector("#m path[data-iso='DE']");
+
         expect(de.getAttribute("data-count")).toBe("0");
+        expect(de.style.fill).toBe("var(--chart-empty-fill, #eee)");
+        expect(document.querySelector("#m .msc-world-map-legend")).toBeNull();
+        expect(document.querySelector('#m [tabindex="0"]')).toBeNull();
     });
 
     test("null entries in data array are skipped (no crash)", () => {
@@ -518,50 +484,39 @@ describe("WorldMap — region colours", () => {
             document.querySelector(`#m path.msc-world-map-region[data-iso="${iso}"]`)
         ).style.fill;
 
-    test("without an accent the regions with data take the blues palette", () => {
+    test.each([
+        [0.5, 0],
+        [1, 0],
+        [9, 0],
+        [10, 1],
+        [99, 1],
+        [100, 2],
+        [999, 2],
+        [1000, 3],
+        [250000, 3],
+    ])("a count of %s takes the color of step %s", (count, step) => {
+        // From a pale tint of the accent (15 % accent over white) to the accent.
+        const colors = [
+            "rgb(224, 232, 240)",
+            "rgb(166, 189, 211)",
+            "rgb(109, 145, 182)",
+            "rgb(51, 102, 153)",
+        ];
+        makeTarget();
+        new WorldMap("#m", { geojson: FAKE_GEO, accent: "#336699" }).draw([{ code: "DE", count }]);
+
+        expect(regionFill("DE")).toBe(colors[step]);
+    });
+
+    test("without an accent the steps take the blues palette", () => {
         makeTarget();
         new WorldMap("#m", { geojson: FAKE_GEO }).draw([
-            { code: "DE", count: 4 },
+            { code: "DE", count: 1000 },
             { code: "FR", count: 1 },
         ]);
 
-        // The lowest count sits at the pale end, the highest at the dark end.
-        expect(regionFill("FR")).toBe("rgb(247, 251, 255)");
-        expect(regionFill("DE")).toBe("rgb(8, 48, 107)");
-    });
-
-    test("with an accent the highest count takes the accent itself", () => {
-        makeTarget();
-        new WorldMap("#m", { geojson: FAKE_GEO, accent: "#336699" }).draw([
-            { code: "DE", count: 4 },
-            { code: "FR", count: 1 },
-        ]);
-
-        // The lowest count starts at a pale tint of the accent (15 % accent over white).
-        expect(regionFill("DE")).toBe("rgb(51, 102, 153)");
-        expect(regionFill("FR")).toBe("rgb(224, 232, 240)");
-    });
-
-    test("a single region with data spans the scale from zero to its own count", () => {
-        // One count leaves the extent collapsed, so the scale is widened down to
-        // zero and the lone region takes the dark end rather than the pale one.
-        makeTarget();
-        new WorldMap("#m", { geojson: FAKE_GEO }).draw([{ code: "DE", count: 4 }]);
-
-        expect(regionFill("DE")).toBe("rgb(8, 48, 107)");
-    });
-
-    test("regions that all carry a zero count stay on the pale end of the scale", () => {
-        // An all-zero extent collapses at zero, and the scale needs a nonzero
-        // upper end to stay defined.
-        makeTarget();
-        new WorldMap("#m", { geojson: FAKE_GEO }).draw([
-            { code: "DE", count: 0 },
-            { code: "FR", count: 0 },
-        ]);
-
-        expect(regionFill("DE")).toBe("rgb(247, 251, 255)");
-        expect(regionFill("FR")).toBe("rgb(247, 251, 255)");
+        expect(regionFill("FR")).toBe("rgb(207, 225, 242)");
+        expect(regionFill("DE")).toBe("rgb(10, 74, 144)");
     });
 
     test("a region without data keeps the neutral empty fill", () => {
@@ -669,6 +624,57 @@ describe("WorldMap — detached host fallback", () => {
     });
 });
 
+describe("WorldMap — countries too small for the map", () => {
+    const geojson = {
+        type: "FeatureCollection",
+        features: [
+            ...FAKE_GEO.features,
+            {
+                type: "Feature",
+                properties: { iso_a2: "MC", name: "Monaco" },
+                geometry: { type: "Point", coordinates: [2, 1] },
+            },
+            {
+                type: "Feature",
+                properties: { iso_a2: "VA", name: "Vatican City" },
+                geometry: { type: "Point", coordinates: [1, 2] },
+            },
+        ],
+    };
+
+    test("a point with a row is a small circle in the color of its step, one without a row is left out", () => {
+        const target = makeTarget();
+        new WorldMap(target, { geojson, legendLabel: "Records" }).draw([
+            { code: "MC", count: 20 },
+            { code: "FR", count: 30 },
+        ]);
+        const monaco = target.querySelector("path[data-iso='MC']");
+
+        expect(monaco.getAttribute("d")).toMatch(/m0,3a3,3 0 1,1 0,-6a3,3 0 1,1 0,6z$/);
+        expect(monaco.style.fill).toBe(target.querySelector("path[data-iso='FR']").style.fill);
+        expect(monaco.getAttribute("aria-label")).toBe("Monaco: 20");
+        expect(target.querySelector("path[data-iso='VA']")).toBeNull();
+        expect(target.querySelector("path[data-iso='DE']")).not.toBeNull();
+    });
+
+    test("a feature without a geometry does not stop the map", () => {
+        const target = makeTarget();
+        const withoutPlace = { ...FAKE_GEO.features[0], geometry: null };
+        new WorldMap(target, {
+            geojson: { type: "FeatureCollection", features: [withoutPlace, FAKE_GEO.features[1]] },
+        }).draw([{ code: "FR", count: 1 }]);
+
+        expect(target.querySelector("path[data-iso='FR']").getAttribute("d")).not.toBeNull();
+    });
+
+    test("a point alone brings the legend", () => {
+        const target = makeTarget();
+        new WorldMap(target, { geojson, legendLabel: "Records" }).draw([{ code: "MC", count: 1 }]);
+
+        expect(target.querySelector(".msc-world-map-legend").textContent).toBe("Records1–9");
+    });
+});
+
 describe("WorldMap — the name of a country", () => {
     const NAMED = { iso_a2: "DE", name: "Germany" };
 
@@ -688,5 +694,19 @@ describe("WorldMap — the name of a country", () => {
 
         expect(mark.getAttribute("aria-label")).toBe(`${name}: 5`);
         expect(document.querySelector(".msc-chart-tooltip").textContent).toBe(`${name}5`);
+    });
+
+    test("the tooltip text of a row replaces its number", () => {
+        makeTarget("m");
+        new WorldMap("#m", { geojson: FAKE_GEO }).draw([
+            { code: "DE", count: 5, tooltip: "5 people (12.5 %)" },
+        ]);
+        const mark = document.querySelector('#m [tabindex="0"]');
+        mark.focus();
+
+        expect(mark.getAttribute("aria-label")).toBe("Germany: 5 people (12.5 %)");
+        expect(document.querySelector(".msc-chart-tooltip").textContent).toBe(
+            "Germany5 people (12.5 %)",
+        );
     });
 });

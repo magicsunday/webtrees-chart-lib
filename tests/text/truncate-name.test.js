@@ -63,6 +63,12 @@ describe("truncateNames — GIVEN strategy (default)", () => {
         expect(labelsOf(result)).toEqual(["A.", "Maria", "Müller"]);
     });
 
+    test("keeps a first letter of two code units whole", () => {
+        const names = [{ label: "𠮷田", isPreferred: false, isLastName: true }];
+
+        expect(labelsOf(truncateNames(names, 10, measureFn))).toEqual(["𠮷."]);
+    });
+
     test("falls back to truncating surname when given-name shrinks are not enough", () => {
         const names = [
             { label: "Maria", isPreferred: true, isLastName: false },
@@ -291,6 +297,14 @@ describe("truncateToFit", () => {
         expect(truncateToFit(tspan, 50)).toBe("ab…");
         // Trimming the run at every cut takes many times as long.
         expect(performance.now() - start).toBeLessThan(2000);
+    });
+
+    test.each([
+        [50, "ab…"],
+        [60, "ab𠮷…"],
+    ])("removes a character of two code units as a whole at a width of %s", (width, expected) => {
+        // The synthetic measure counts code units, so "ab𠮷…" takes 50.
+        expect(truncateToFit(makeTspan("ab𠮷cdef"), width - 10)).toBe(expected);
     });
 
     test("renders only the ellipsis when not even one character fits", () => {

@@ -136,7 +136,7 @@ export function truncateNames(names, availableWidth, measureFn, options = {}) {
             if (dropEmptyBracketed && name.label.startsWith("(") && name.label.endsWith(")")) {
                 name.label = "";
             } else {
-                name.label = `${name.label.slice(0, 1)}.`;
+                name.label = `${[...name.label][0]}.`;
             }
 
             text = joinedText();
@@ -154,6 +154,7 @@ export function truncateNames(names, availableWidth, measureFn, options = {}) {
  * Removes trailing characters from a text until the text including an appended
  * ellipsis fits within `maxWidth`. A text that already fits is returned unchanged.
  * When not even one character fits next to the ellipsis, only the ellipsis is left.
+ * A character of two code units is removed as a whole.
  *
  * @param {string} text
  * @param {number} maxWidth                    Maximum allowed rendered width in pixels
@@ -166,14 +167,14 @@ export function truncateText(text, maxWidth, measureFn) {
         return text;
     }
 
-    let shortened = text;
+    const characters = [...text];
 
     do {
-        shortened = shortened.slice(0, -1);
-    } while (shortened !== "" && measureFn(shortened + ELLIPSIS) > maxWidth);
+        characters.pop();
+    } while (characters.length > 0 && measureFn(characters.join("") + ELLIPSIS) > maxWidth);
 
     // A dot left at the end would read as a typo in front of the ellipsis.
-    return shortened.replace(/[\s.]+$/, "") + ELLIPSIS;
+    return characters.join("").replace(/[\s.]+$/, "") + ELLIPSIS;
 }
 
 /**

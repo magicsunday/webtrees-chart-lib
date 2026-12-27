@@ -156,8 +156,9 @@ export function markLabel(place, series, value) {
 }
 
 /**
- * The mark whose tooltip is open, and what takes back the highlight of its chart.
- * The charts of a page share one tooltip.
+ * The mark that the tooltip belongs to, also after a scroll or a press has closed
+ * it, and what takes back the highlight of its chart. The charts of a page share
+ * one tooltip.
  *
  * @type {{mark: Element, undo: () => void} | null}
  */

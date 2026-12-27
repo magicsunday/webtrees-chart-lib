@@ -96,7 +96,7 @@ export function tooltipLines(...parts) {
 /** Marks an element whose dismissal listeners are bound already. */
 const DISMISS_BOUND = "mscTooltipDismissBound";
 
-/** Set while the tooltip was opened by keyboard focus; blur closes it then. */
+/** Set while the tooltip was opened by keyboard focus, so a scroll leaves it open. */
 const KEYBOARD = "mscTooltipKeyboard";
 
 /** Set while the tooltip is closed by a scroll or a press and not by its mark. */

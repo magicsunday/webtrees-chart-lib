@@ -225,7 +225,8 @@ export default class LineChart extends BaseWidget {
 
     /**
      * The tick-label thinning factor: only every Nth category label is shown so
-     * dense series stay readable. Always a positive integer ≥ 1.
+     * dense series stay readable. Always a positive integer ≥ 1. It has no effect
+     * with `thinCategoryLabels`.
      *
      * @returns {number}
      */
@@ -441,7 +442,7 @@ export default class LineChart extends BaseWidget {
 
         const inner = svg.append("g").attr("transform", `translate(${margin.left}, ${margin.top})`);
 
-        // X-axis: show every Nth tick so dense series stay readable.
+        // X-axis: show every Nth tick, or every tick when the labels are measured below.
         const xAxis = axisBottom(x).tickFormat((label, index) =>
             index % xLabelEvery === 0 ? tickLabel(String(label)) : "",
         );

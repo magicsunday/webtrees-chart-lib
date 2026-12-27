@@ -50,8 +50,8 @@ const POINT_RADIUS = 3;
  *
  * Caller-overridable: projection (must implement d3-geo's fitSize). The
  * constructor throws on a geojson that is not a FeatureCollection and drops
- * features that are not objects, so render never aborts mid-flight after
- * clearing the target. A feature without a known ISO code has no row.
+ * features that are not objects. The geometry of the other features is not
+ * checked. A feature without a known ISO code has no row.
  *
  * The widget emits no selection event.
  *
@@ -129,8 +129,8 @@ export default class WorldMap extends BaseWidget {
 
     /**
      * The GeoJSON `FeatureCollection` whose features are rendered as choropleth
-     * regions. Null and undefined features are filtered out so draw never aborts
-     * mid-flight after clearing the target.
+     * regions. Features that are not objects are dropped, the geometry of the
+     * others is not checked.
      *
      * @returns {object}
      */

@@ -67,9 +67,9 @@ describe("WorldMap — construction", () => {
 describe("WorldMap — empty + null states", () => {
     // For the map widget the geometry IS the primary signal — readers
     // expect to see the world even when no records landed on it. So
-    // draw([]) / draw(null) keep rendering the full geojson, every
-    // feature falling back to `emptyFill` (data-count='0') the same
-    // way an unmatched feature in a non-empty dataset does.
+    // draw([]) / draw(null) keep rendering the map, every country area
+    // falling back to `emptyFill` (data-count='0') the same way an
+    // unmatched one in a non-empty dataset does.
     test("draw([]) renders the full geojson with zero counts", () => {
         makeTarget();
         new WorldMap("#m", { geojson: FAKE_GEO }).draw([]);

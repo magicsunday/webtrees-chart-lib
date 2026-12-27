@@ -60,10 +60,11 @@ const ORIENTATIONS = new Set(["vertical", "horizontal"]);
  * Styling hooks (the consumer's stylesheet owns colour — the widget ships no
  * opinionated palette): `.msc-box-plot` (root svg) wraps one inner `<g>` holding
  * the category axis (`.msc-box-plot-x-axis` / `.msc-box-plot-y-axis`, whose
- * ticks each carry a `text.msc-box-plot-sample-size` count), the gridded value
- * axis (`.msc-box-plot-y-axis--grid` / `.msc-box-plot-x-axis--grid`), and the
- * `.msc-box-plot-boxes` group. Each cohort is a `g.msc-box-plot-cohort` (plus
- * any caller-supplied `class`) holding `rect.msc-box-plot-box` (the IQR box),
+ * ticks each carry a `text.msc-box-plot-sample-size` with the count, empty for a
+ * category without values), the gridded value axis
+ * (`.msc-box-plot-y-axis--grid` / `.msc-box-plot-x-axis--grid`), and the
+ * `.msc-box-plot-boxes` group. Each category with values is a
+ * `g.msc-box-plot-cohort` (plus any caller-supplied `class`) holding `rect.msc-box-plot-box` (the IQR box),
  * the median — either a single `line.msc-box-plot-median` or, around the centred
  * `text.msc-box-plot-median-value`, a
  * `line.msc-box-plot-median.msc-box-plot-median--left` /

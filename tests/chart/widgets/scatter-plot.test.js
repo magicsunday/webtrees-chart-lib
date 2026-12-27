@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "@jest/globals";
 
 import ScatterPlot from "src/chart/widgets/scatter-plot.js";
 import { targetMaker } from "../../support/make-target.js";
-import { stubReducedMotion } from "../../support/match-media.js";
+import { stubMotionAllowed, stubReducedMotion } from "../../support/match-media.js";
 
 afterEach(() => {
     document.body.innerHTML = "";
@@ -166,5 +166,14 @@ describe("ScatterPlot", () => {
         expect(document.querySelector(".msc-chart-tooltip strong").textContent).toBe("1900");
         expect(document.querySelector(".msc-chart-tooltip__stat").textContent).toBe("40");
         expect(point.getAttribute("aria-label")).toBe("1900: 40");
+    });
+
+    test("hides the points until the held entrance plays", () => {
+        stubMotionAllowed();
+        pointsOf([{ x: 1900, y: 5 }], { animateOnReveal: true });
+
+        expect(document.querySelector(".msc-scatter-plot-points").getAttribute("opacity")).toBe(
+            "0",
+        );
     });
 });

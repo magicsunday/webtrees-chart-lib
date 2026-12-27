@@ -194,24 +194,6 @@ describe("ChordDiagram — responsive sizing", () => {
     });
 });
 
-describe("ChordDiagram — tooltip of an arc", () => {
-    test("names the category and its total", () => {
-        const el = makeTarget();
-        new ChordDiagram(el, {}).draw({
-            labels: ["A", "B"],
-            matrix: [
-                [0, 5],
-                [5, 0],
-            ],
-        });
-        el.querySelectorAll("path.msc-chord-diagram-arc-path")[1].focus();
-        const tooltip = document.querySelector(".msc-chart-tooltip");
-
-        expect(tooltip.querySelector("strong").textContent).toBe("B");
-        expect(tooltip.textContent).toContain("5");
-    });
-});
-
 describe("ChordDiagram — highlight of a ribbon", () => {
     test("focus dims the other ribbons, and leaving it restores all of them", () => {
         const el = makeTarget();

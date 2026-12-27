@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "@jest/globals";
 import AreaDensity from "src/chart/widgets/area-density.js";
 import BoxPlot from "src/chart/widgets/box-plot.js";
+import ChordDiagram from "src/chart/widgets/chord-diagram.js";
 import DivergingBarChart from "src/chart/widgets/diverging-bar-chart.js";
+import Heatmap from "src/chart/widgets/heatmap.js";
 import LineChart from "src/chart/widgets/line-chart.js";
+import SankeyFlow from "src/chart/widgets/sankey-flow.js";
+import StackedBar from "src/chart/widgets/stacked-bar.js";
+import StreamGraph from "src/chart/widgets/stream-graph.js";
 import { targetMaker } from "../../support/make-target.js";
 import { stubReducedMotion } from "../../support/match-media.js";
 
@@ -77,6 +82,100 @@ test.each([
         [
             ["First", "5"],
             ["2", "six"],
+        ],
+    ],
+    [
+        "the value, the share and the total of each segment of a stacked bar",
+        StackedBar,
+        {},
+        {
+            categories: ["A", "B"],
+            tooltipLabels: ["First", "Second"],
+            series: [
+                { name: "Men", data: [4, 1] },
+                { name: "Women", data: [12, 4] },
+            ],
+        },
+        [
+            ["First", "Men: 4 (25%)", "16 total in this category"],
+            ["Second", "Men: 1 (20%)", "5 total in this category"],
+            ["First", "Women: 12 (75%)", "16 total in this category"],
+            ["Second", "Women: 4 (80%)", "5 total in this category"],
+        ],
+    ],
+    [
+        "the total of each arc and the value of each ribbon",
+        ChordDiagram,
+        {
+            i18n: {
+                tooltipValueSingular: "{count} marriage",
+                tooltipValuePlural: "{count} marriages",
+            },
+        },
+        {
+            labels: ["Alpha", "Beta", "Gamma"],
+            matrix: [
+                [0, 5, 1],
+                [5, 0, 2],
+                [1, 2, 0],
+            ],
+        },
+        [
+            ["Alpha", "6"],
+            ["Beta", "7"],
+            ["Gamma", "3"],
+            ["Alpha ↔ Beta", "5 marriages"],
+            ["Alpha ↔ Gamma", "1 marriage"],
+            ["Beta ↔ Gamma", "2 marriages"],
+        ],
+    ],
+    [
+        "the value of each flow",
+        SankeyFlow,
+        { i18n: { totalSingular: "{count} person", totalPlural: "{count} people" } },
+        {
+            nodes: [{ name: "A" }, { name: "B" }, { name: "C" }],
+            links: [
+                { source: 0, target: 1, value: 1 },
+                { source: 0, target: 2, value: 3 },
+            ],
+        },
+        [
+            ["A → B", "1 person"],
+            ["A → C", "3 people"],
+        ],
+    ],
+    [
+        "the value of each cell of a heatmap",
+        Heatmap,
+        { valueLabel: "births" },
+        {
+            rows: ["1900", "1910"],
+            cols: ["Jan", "Feb"],
+            values: [
+                [1, 2],
+                [3, 4],
+            ],
+        },
+        [
+            ["1900 · Jan", "1 births"],
+            ["1900 · Feb", "2 births"],
+            ["1910 · Jan", "3 births"],
+            ["1910 · Feb", "4 births"],
+        ],
+    ],
+    [
+        "the total and the peak of each band of a stream",
+        StreamGraph,
+        {},
+        {
+            steps: [1900, 1910],
+            names: ["Anna", "Otto"],
+            series: { Anna: { 1900: 5, 1910: 2 }, Otto: { 1900: 0, 1910: 1 } },
+        },
+        [
+            ["Anna", "7 items", "peak at 1900s"],
+            ["Otto", "1 item", "peak at 1910s"],
         ],
     ],
 ])("the tooltip shows %s", (_name, Widget, options, payload, expected) => {

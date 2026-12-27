@@ -335,6 +335,21 @@ describe("numbers follow the language of the page", () => {
         expect(document.querySelector(".msc-chart-tooltip__row").textContent).toMatch(/\(٢٥%\)$/);
     });
 
+    test("the ranges in the legend of a world map", () => {
+        document.documentElement.lang = "ar-EG";
+        const el = makeTarget();
+        new WorldMap(el, { geojson: GEOJSON, legendLabel: "Records" }).draw([
+            { code: "DE", count: 1000 },
+        ]);
+
+        expect(
+            Array.from(
+                el.querySelectorAll(".msc-world-map-legend-step"),
+                (step) => step.textContent,
+            ),
+        ).toEqual(["١–٩", "١٠–٩٩", "١٠٠–٩٩٩", "≥ ١٬٠٠٠"]);
+    });
+
     test("the sample size of a box", () => {
         document.documentElement.lang = "de";
         const el = makeTarget();

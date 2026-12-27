@@ -226,7 +226,7 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
             if (shownMark === this) {
                 tooltip.move(event);
             } else {
-                // The keyboard has opened the tooltip of another mark in the meantime.
+                // The tooltip shows another mark, or losing the focus has closed it.
                 open(event, datum, this);
             }
         })
@@ -238,8 +238,8 @@ export function bindTooltipMarks(selection, { root, tooltip, show, hide, label }
             setTabStop(marksOf(root), this);
 
             if (!this.matches(":focus-visible") && pointer !== null) {
-                // The mark that loses the focus has closed the shared tooltip, so
-                // open it again where the pointer is.
+                // A mark that loses the focus closes the shared tooltip, so open it
+                // again where the pointer is.
                 open(pointer, datum, this);
                 return;
             }
